@@ -1,0 +1,47 @@
+# Smithery.ai configuration for YTPost MCP
+# Docs: https://smithery.ai/docs/config
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    required: []
+    properties:
+      dataDir:
+        type: string
+        title: Data Directory
+        description: Local folder storing client_secret.json, token.json, and schedule.json
+        default: "./data"
+      billingMode:
+        type: string
+        title: Billing Mode
+        enum: ["byok", "api_key", "mcpize", "x402"]
+        default: "byok"
+      clientApiKey:
+        type: string
+        title: Client API Key (optional)
+        description: YTPost MCP credit key (required only in api_key mode)
+      proxyUrl:
+        type: string
+        title: HTTP/SOCKS5 Proxy (optional)
+        description: Optional proxy URL for YouTube Data API v3 and Telegram
+      telegramBotToken:
+        type: string
+        title: Telegram Bot Token (optional)
+        description: Optional bot token for publish alerts and channel cross-posting
+      telegramCrosspostChannel:
+        type: string
+        title: Telegram Channel (optional)
+        description: Target Telegram channel handle e.g. @my_channel
+  commandFunction: |-
+    (config) => ({
+      command: "ytpost-mcp",
+      args: ["--transport", "stdio"],
+      env: {
+        YTPOST_DATA_DIR: config.dataDir || "./data",
+        YTPOST_BILLING_MODE: config.billingMode || "byok",
+        YTPOST_CLIENT_API_KEY: config.clientApiKey || "",
+        YTPOST_PROXY: config.proxyUrl || "",
+        TELEGRAM_BOT_TOKEN: config.telegramBotToken || "",
+        TELEGRAM_CROSSPOST_CHANNEL: config.telegramCrosspostChannel || ""
+      }
+    })

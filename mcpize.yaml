@@ -1,0 +1,11 @@
+version: 1
+name: ytpost-mcp
+description: "Zero-Zapier YouTube + Telegram Autoposter MCP Server (Shorts, scheduling, auto-comments, analytics, cross-posting)"
+runtime: python
+entry: src/ytpost_mcp/server.py
+build:
+  install: pip install .
+env:
+  YTPOST_BILLING_MODE: mcpize
+  YTPOST_FREE_CALLS_LIMIT: "15"
+  YTPOST_MULTI_TENANT: "1"

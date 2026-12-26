@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ytpost-mcp"
+version = "1.0.0"
+description = "Zero-Zapier YouTube + Telegram Autoposter MCP Server with scheduling, auto-comments, proxy support, and built-in credit/x402/MCPize monetization."
+readme = "README.md"
+requires-python = ">=3.11"
+license = {text = "Commercial / MIT-Dual"}
+keywords = ["mcp", "youtube", "autoposter", "shorts", "telegram", "zapier-alternative", "fastmcp", "ai-agents"]
+dependencies = [
+    "mcp>=2.0.0",
+    "google-api-python-client>=2.140.0",
+    "google-auth-oauthlib>=1.2.0",
+    "google-auth-httplib2>=0.2.0",
+    "requests>=2.32.0",
+    "PySocks>=1.7.1",
+    "python-dotenv>=1.0.1",
+    "pydantic>=2.7.0",
+    "uvicorn>=0.30.0",
+    "starlette>=0.38.0",
+]
+
+[project.scripts]
+ytpost-mcp = "ytpost_mcp.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

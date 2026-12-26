@@ -1,0 +1,27 @@
+{
+  "$schema": "https://glama.ai/mcp/schemas/server.json",
+  "maintainers": [
+    "peter91peter91"
+  ],
+  "name": "ytpost-mcp",
+  "description": "Zero-Zapier YouTube + Telegram Autoposter MCP Server with 18 tools: local & URL video/Shorts uploads, daily scheduling queue, auto-comments, Telegram cross-posting, proxy support, and built-in credit/x402 USDC monetization.",
+  "type": "mcp_server",
+  "status": "stable",
+  "framework": "MCP Python SDK v2",
+  "tools": 18,
+  "transport": [
+    "stdio",
+    "streamable-http"
+  ],
+  "keywords": [
+    "youtube",
+    "youtube-shorts",
+    "autoposter",
+    "telegram",
+    "zapier-alternative",
+    "scheduler",
+    "mcp-server",
+    "x402",
+    "monetization"
+  ]
+}

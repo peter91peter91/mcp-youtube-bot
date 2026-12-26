@@ -1,0 +1,237 @@
+"""End-to-end tests for YTPost MCP server, queue engine, x402 v2, and Telegram Stars/YooKassa billing bot."""
+from __future__ import annotations
+
+import asyncio
+import base64
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from ytpost_mcp import server
+from ytpost_mcp.billing import BillingError, BillingStore
+from ytpost_mcp.billing_bot import TokenBillingBot
+from ytpost_mcp.config import Settings
+from ytpost_mcp.engine import AutoposterEngine
+
+
+def _make_settings(tmp_path: Path, mode: str = "byok", **overrides: Any) -> Settings:
+    return Settings(
+        data_dir=tmp_path,
+        tz_offset_hours=3.0,
+        default_language="ru",
+        proxy_url="",
+        telegram_bot_token="",
+        telegram_admin_chat_id="100001",
+        telegram_crosspost_channel="",
+        billing_mode=mode,
+        billing_db_path=tmp_path / "billing.sqlite3",
+        free_calls_limit=int(overrides.get("free_calls_limit", 2)),
+        x402_wallet=str(overrides.get("x402_wallet", "0x1234567890abcdef1234567890abcdef12345678")),
+        x402_network="eip155:8453",
+        x402_asset="0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        x402_facilitator_url=str(overrides.get("x402_facilitator_url", "")),
+        x402_facilitator_token="",
+        x402_price_usdc_upload=0.05,
+        x402_price_usdc_action=0.01,
+        topup_url="https://t.me/test_topup_bot",
+        billing_bot_token=str(overrides.get("billing_bot_token", "123:TEST_TOKEN")),
+        yookassa_shop_id=str(overrides.get("yookassa_shop_id", "")),
+        yookassa_secret_key=str(overrides.get("yookassa_secret_key", "")),
+        mcp_public_url="https://mcp.example.com/mcp",
+    )
+
+
+def test_mcp_registers_all_18_tools_and_2_resources() -> None:
+    tools = asyncio.run(server.mcp.list_tools())
+    names = {t.name for t in tools}
+    expected = {
+        "billing_status",
+        "youtube_whoami",
+        "youtube_list_videos",
+        "youtube_search",
+        "youtube_list_comments",
+        "youtube_upload_video",
+        "youtube_update_video",
+        "youtube_delete_video",
+        "youtube_set_thumbnail",
+        "youtube_post_comment",
+        "youtube_reply_comment",
+        "youtube_like_video",
+        "schedule_queue_list",
+        "schedule_queue_add",
+        "schedule_queue_remove",
+        "schedule_toggle",
+        "schedule_run_due",
+        "runs_history",
+    }
+    assert expected.issubset(names)
+    assert len(tools) == 18
+
+    resources = asyncio.run(server.mcp.list_resources())
+    uris = {str(r.uri) for r in resources}
+    assert "ytpost://pricing" in uris
+    assert "ytpost://queue" in uris
+
+
+def test_queue_lifecycle_via_mcp_tools(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("YTPOST_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("YTPOST_BILLING_MODE", "byok")
+    server.configure_runtime(str(tmp_path))
+
+    add_res = json.loads(
+        server.schedule_queue_add(
+            item_id="test_short_1",
+            date="2027-02-01",
+            title="Test Short #Shorts",
+            description="Demo description",
+            url="https://example.com/demo.mp4",
+            tags=["shorts", "demo"],
+            crosspost_tg=True,
+        )
+    )
+    assert add_res["ok"] is True
+    assert add_res["added"] is True
+
+    list_res = json.loads(server.schedule_queue_list())
+    assert list_res["ok"] is True
+    assert list_res["total"] == 1
+    assert list_res["pending"] == 1
+
+    tog = json.loads(server.schedule_toggle(False))
+    assert tog["ok"] is True and tog["enabled"] is False
+
+    rem = json.loads(server.schedule_queue_remove("test_short_1"))
+    assert rem["ok"] is True and rem["removed"] == 1
+
+
+def test_billing_api_key_credits_flow(tmp_path: Path) -> None:
+    settings = _make_settings(tmp_path, mode="api_key")
+    store = BillingStore(settings)
+
+    with pytest.raises(BillingError) as exc:
+        store.authorize_and_charge("youtube_upload_video", api_key="")
+    assert exc.value.code == "API_KEY_REQUIRED"
+
+    issued = store.create_key(owner="@buyer1", plan="starter", credits=6)
+    key = issued["api_key"]
+    r1 = store.authorize_and_charge("youtube_upload_video", api_key=key)
+    assert r1["charged_credits"] == 5
+    assert r1["credits_remaining"] == 1
+
+    with pytest.raises(BillingError) as exc2:
+        store.authorize_and_charge("youtube_upload_video", api_key=key)
+    assert exc2.value.code == "INSUFFICIENT_CREDITS"
+
+    top = store.topup_credits(issued["key_prefix"], 10)
+    assert top["credits"] == 11
+    r2 = store.authorize_and_charge("youtube_upload_video", api_key=key)
+    assert r2["credits_remaining"] == 6
+
+    summary = store.usage_summary()
+    assert summary["total_calls"] == 2
+    assert summary["total_credits_spent"] == 10
+
+
+def test_billing_mcpize_and_x402_v2_modes(tmp_path: Path) -> None:
+    s_mcpize = _make_settings(tmp_path / "m", mode="mcpize", free_calls_limit=2)
+    st_m = BillingStore(s_mcpize)
+    st_m.authorize_and_charge("youtube_search", mcpize_user_id="u1", mcpize_plan_id="free")
+    st_m.authorize_and_charge("youtube_search", mcpize_user_id="u1", mcpize_plan_id="free")
+    with pytest.raises(BillingError) as exc:
+        st_m.authorize_and_charge("youtube_search", mcpize_user_id="u1", mcpize_plan_id="free")
+    assert exc.value.code == "PLAN_LIMIT_REACHED"
+    pro_res = st_m.authorize_and_charge("youtube_upload_video", mcpize_user_id="u1", mcpize_plan_id="pro")
+    assert pro_res["plan"] == "pro"
+
+    # x402 v2 challenge & Base64 PAYMENT-SIGNATURE validation
+    s_x402 = _make_settings(tmp_path / "x", mode="x402")
+    st_x = BillingStore(s_x402)
+    with pytest.raises(BillingError) as exc_x:
+        st_x.authorize_and_charge("youtube_upload_video", x402_payment_header="")
+    assert exc_x.value.code == "HTTP_402_PAYMENT_REQUIRED"
+    assert exc_x.value.payment_details["network"] == "eip155:8453"
+    assert exc_x.value.payment_details["amount"] == "50000"  # $0.05 USDC = 50000 micro-units
+    decoded_hdr = json.loads(base64.b64decode(exc_x.value.payment_details["payment_required_header"]).decode("utf-8"))
+    assert decoded_hdr["x402Version"] == 2
+
+    # Invalid signature rejected
+    with pytest.raises(BillingError) as bad_sig:
+        st_x.authorize_and_charge("youtube_upload_video", x402_payment_header="not-valid-base64-json!!!")
+    assert bad_sig.value.code == "X402_INVALID_SIGNATURE"
+
+    # Valid Base64 JSON signature accepted
+    sig_b64 = base64.b64encode(json.dumps({"payer": "0xabc", "signature": "0xsig"}).encode("utf-8")).decode("ascii")
+    ok_x = st_x.authorize_and_charge("youtube_upload_video", x402_payment_header=sig_b64)
+    assert ok_x["charged_usdc"] == 0.05
+    assert ok_x["payer"] == "0xabc"
+
+
+def test_telegram_stars_passive_billing_bot_flow(tmp_path: Path) -> None:
+    settings = _make_settings(tmp_path, mode="api_key")
+    store = BillingStore(settings)
+    bot = TokenBillingBot(settings, store)
+
+    sent_calls: list[tuple[str, dict[str, Any]]] = []
+
+    def fake_tg(method: str, payload: dict[str, Any], timeout: int = 35) -> dict[str, Any]:
+        sent_calls.append((method, payload))
+        return {"ok": True, "result": {}}
+
+    bot._tg = fake_tg  # type: ignore[method-assign]
+
+    # 1. Pre-checkout query answered immediately
+    bot.handle_update({"pre_checkout_query": {"id": "pq_1"}})
+    assert sent_calls[-1] == ("answerPreCheckoutQuery", {"pre_checkout_query_id": "pq_1", "ok": True})
+
+    # 2. First Telegram Stars payment -> creates API key with 100 credits
+    stars_update = {
+        "message": {
+            "chat": {"id": 555001},
+            "from": {"id": 555001, "username": "alice_creator"},
+            "successful_payment": {
+                "currency": "XTR",
+                "total_amount": 150,
+                "invoice_payload": "stars:pack_100:ord_001",
+                "telegram_payment_charge_id": "tg_chg_001",
+            },
+        }
+    }
+    bot.handle_update(stars_update)
+    key_row = store.get_key_by_telegram_user(555001)
+    assert key_row is not None
+    assert key_row["credits"] == 100
+    assert key_row["owner"] == "@alice_creator"
+
+    # 3. Replay same order_id -> idempotent (no double credit!)
+    bot.handle_update(stars_update)
+    assert store.get_key_by_telegram_user(555001)["credits"] == 100  # type: ignore[index]
+
+    # 4. Second purchase (pack_500) -> tops up same key to 600 credits
+    bot.handle_update(
+        {
+            "message": {
+                "chat": {"id": 555001},
+                "from": {"id": 555001, "username": "alice_creator"},
+                "successful_payment": {
+                    "currency": "XTR",
+                    "total_amount": 550,
+                    "invoice_payload": "stars:pack_500:ord_002",
+                    "telegram_payment_charge_id": "tg_chg_002",
+                },
+            }
+        }
+    )
+    assert store.get_key_by_telegram_user(555001)["credits"] == 600  # type: ignore[index]
+    assert store.usage_summary()["paid_orders"] == 2
+    assert store.usage_summary()["sold_credits"] == 600
+
+
+def test_engine_tenant_isolation(tmp_path: Path) -> None:
+    settings = _make_settings(tmp_path, mode="byok")
+    eng_a = AutoposterEngine(settings, tenant_id="client_A")
+    eng_b = AutoposterEngine(settings, tenant_id="client_B")
+    eng_a.queue_add(item_id="a1", date="2027-01-10", title="A", url="https://example.com/a.mp4")
+    assert eng_a.queue_list()["total"] == 1
+    assert eng_b.queue_list()["total"] == 0
