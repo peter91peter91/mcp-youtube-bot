@@ -101,6 +101,8 @@ docker compose --profile billing up -d --build
 ---
 
 ## Registry & Marketplace Manifests Included
+
+- [View YouTube MCP on Glama](https://glama.ai/mcp/servers/peter91peter91/mcp-youtube-bot)
 - [`smithery.yaml`](smithery.yaml) — Smithery.ai deployment & schema
 - [`glama.json`](glama.json) — Glama.ai ownership & metadata
 - [`server.json`](server.json) — Official MCP Registry (`io.github.peter91peter91/mcp-youtube-bot`)
