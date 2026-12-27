@@ -227,6 +227,31 @@ def test_telegram_stars_passive_billing_bot_flow(tmp_path: Path) -> None:
     assert store.usage_summary()["paid_orders"] == 2
     assert store.usage_summary()["sold_credits"] == 600
 
+    # 5. Free trial for a brand new user -> 15 credits once (idempotent on 2nd click)
+    bot.handle_update(
+        {
+            "callback_query": {
+                "id": "cb_trial_1",
+                "data": "trial",
+                "from": {"id": 777002, "username": "bob_new", "language_code": "en"},
+                "message": {"chat": {"id": 777002}},
+            }
+        }
+    )
+    bob = store.get_key_by_telegram_user(777002)
+    assert bob is not None and bob["credits"] == 15 and bob["plan"] == "trial"
+    bot.handle_update(
+        {
+            "callback_query": {
+                "id": "cb_trial_2",
+                "data": "trial",
+                "from": {"id": 777002, "username": "bob_new", "language_code": "en"},
+                "message": {"chat": {"id": 777002}},
+            }
+        }
+    )
+    assert store.get_key_by_telegram_user(777002)["credits"] == 15  # type: ignore[index]
+
 
 def test_engine_tenant_isolation(tmp_path: Path) -> None:
     settings = _make_settings(tmp_path, mode="byok")
