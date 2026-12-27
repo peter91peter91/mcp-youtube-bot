@@ -5,6 +5,9 @@ runtime: python
 entry: src/mcp_youtube_bot/server.py
 build:
   install: pip install .
+startCommand:
+  type: stdio
+  command: mcp-youtube-bot --transport stdio
 env:
   MCP_YOUTUBE_BILLING_MODE: mcpize
   MCP_YOUTUBE_FREE_CALLS_LIMIT: "15"
