@@ -11,6 +11,7 @@ services:
       - MCP_YOUTUBE_DATA_DIR=/data
     volumes:
       - ./data:/data
+    command: ["--transport", "streamable-http", "--host", "0.0.0.0", "--port", "8765"]
 
   mcp-youtube-scheduler:
     build: .
@@ -22,7 +23,7 @@ services:
       - MCP_YOUTUBE_DATA_DIR=/data
     volumes:
       - ./data:/data
-    command: ["mcp-youtube-bot", "--daemon"]
+    command: ["--daemon"]
 
   mcp-youtube-billing-bot:
     build: .
@@ -35,4 +36,4 @@ services:
       - MCP_YOUTUBE_DATA_DIR=/data
     volumes:
       - ./data:/data
-    command: ["mcp-youtube-bot", "--billing-bot"]
+    command: ["--billing-bot"]

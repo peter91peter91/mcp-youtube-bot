@@ -1,3 +1,5 @@
+<!-- mcp-name: io.github.peter91peter91/mcp-youtube-bot -->
+
 # YouTube MCP (`mcp-youtube-bot`) — Zero-Zapier YouTube + Telegram Autoposter
 
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/)
