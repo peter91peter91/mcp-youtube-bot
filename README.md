@@ -4,6 +4,7 @@
 [![MCP SDK v2](https://img.shields.io/badge/MCP-SDK%20v2-8A2BE2.svg)](https://modelcontextprotocol.io/)
 [![Tools: 18](https://img.shields.io/badge/MCP%20Tools-18-brightgreen.svg)](#included-mcp-tools-18-tools--2-resources)
 [![Monetization: Stars + x402 USDC](https://img.shields.io/badge/Monetization-Stars%20%7C%20x402%20USDC%20%7C%20MCPize-gold.svg)](#built-in-monetization-modes-ytpost_billing_mode)
+[![Telegram Bot: @mcp_youtube_bot](https://img.shields.io/badge/Telegram%20Bot-@mcp__youtube__bot-26A5E4.svg?logo=telegram)](https://t.me/mcp_youtube_bot)
 
 Turn any AI agent (**Antigravity, Claude Desktop, Cursor, Windsurf, Claude Code, OpenAI Agents**) into an autonomous YouTube & Telegram publishing studio — **with \$0/mo Zapier costs**, permanent auto-refreshing Google OAuth, resumable video uploads from local disk OR public URLs, daily scheduling, auto author-comments, Telegram cross-posting, and built-in **credit / Telegram Stars / MCPize / x402 USDC monetization**.
 
@@ -93,7 +94,7 @@ docker compose --profile billing up -d --build
 ## Built-In Monetization Modes (`YTPOST_BILLING_MODE`)
 
 1. **`byok` (Default — Self-Hosted):** Unlimited personal or boxed-license use.
-2. **`api_key` (Passive Token Packs via Telegram Stars / YooKassa):** Built-in SQLite credit ledger (`billing.sqlite3`) + 24/7 automated Telegram Billing Bot (`ytpost-mcp --billing-bot`) that accepts **Telegram Stars (`XTR`)** globally and **YooKassa (RUB/SBP)** and instantly issues/tops up `ytp_live_...` API keys.
+2. **`api_key` (Passive Token Packs via [@mcp_youtube_bot](https://t.me/mcp_youtube_bot) — Telegram Stars / YooKassa):** Built-in SQLite credit ledger (`billing.sqlite3`) + 24/7 automated Telegram Billing Bot (`ytpost-mcp --billing-bot`) that accepts **Telegram Stars (`XTR`)** globally and **YooKassa (RUB/SBP)** and instantly issues/tops up `ytp_live_...` API keys. Get instant token packs in [@mcp_youtube_bot](https://t.me/mcp_youtube_bot).
    ```bash
    ytpost-mcp --admin-create-key --owner "@client_tg" --plan starter --credits 100
    ytpost-mcp --admin-topup ytp_live_xxxx --credits 500
