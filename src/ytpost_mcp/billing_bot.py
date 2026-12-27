@@ -1,11 +1,9 @@
-"""24/7 Automated Telegram Billing Bot for selling YTPost MCP Token Packs (Telegram Stars XTR + YooKassa RUB)."""
+"""24/7 Automated Telegram Billing Bot (@mcp_youtube_bot) for selling YouTube MCP Token Packs (Stars XTR + YooKassa RUB)."""
 from __future__ import annotations
 
 import json
-import re
 import time
 import uuid
-from pathlib import Path
 from typing import Any
 
 import requests
@@ -15,6 +13,7 @@ from .config import Settings
 from .engine import _safe_tenant_slug
 
 FREE_TRIAL_CREDITS = 15
+REPO_URL = "https://github.com/peter91peter91/mcp-youtube-bot"
 
 TOKEN_PACKS: dict[str, dict[str, Any]] = {
     "pack_100": {
@@ -53,7 +52,7 @@ RU_LANGS = {"ru", "uk", "be", "kk"}
 
 
 class TokenBillingBot:
-    """Zero-dependency long-polling Telegram Bot selling MCP API-key token packs (Stars + YooKassa)."""
+    """Zero-dependency long-polling Telegram Bot selling YouTube MCP API-key token packs (Stars + YooKassa)."""
 
     def __init__(self, settings: Settings, store: BillingStore):
         self.settings = settings
@@ -87,7 +86,6 @@ class TokenBillingBot:
         try:
             r = self.sess.post(f"{self.base_url}/{method}", json=payload, timeout=timeout)
         except requests.RequestException:
-            # Recreate pooled session once on stale proxy/socket errors
             self.sess = self._new_session()
             r = self.sess.post(f"{self.base_url}/{method}", json=payload, timeout=timeout)
         r.raise_for_status()
@@ -129,7 +127,7 @@ class TokenBillingBot:
                     "return_url": self.settings.topup_url or "https://t.me/mcp_youtube_bot",
                 },
                 "capture": True,
-                "description": f"YTPost MCP — {pack['title_ru']} (#{order_id})",
+                "description": f"YouTube MCP (@mcp_youtube_bot) — {pack['title_ru']} (#{order_id})",
                 "metadata": {"order_id": order_id, "user_id": str(user_id), "pack_id": pack_id},
             },
             timeout=20,
@@ -150,7 +148,7 @@ class TokenBillingBot:
     def _mcp_snippet(self, api_key_placeholder: str) -> str:
         cfg = {
             "mcpServers": {
-                "ytpost-mcp": {
+                "mcp-youtube-bot": {
                     "serverUrl": self.settings.mcp_public_url,
                     "headers": {"Authorization": f"Bearer {api_key_placeholder}"},
                 }
@@ -185,7 +183,7 @@ class TokenBillingBot:
             rows.append(
                 [
                     {"text": "📺 Подключить YouTube", "callback_data": "connect_yt"},
-                    {"text": "🌐 Switch to English", "callback_data": "lang:en"},
+                    {"text": "🌐 English", "callback_data": "lang:en"},
                 ]
             )
         else:
@@ -210,8 +208,8 @@ class TokenBillingBot:
     def _send_welcome(self, chat_id: int, user_id: int, lang: str) -> None:
         if lang == "ru":
             text = (
-                "🎬 <b>YTPost MCP — YouTube + Telegram автопостер</b>\n\n"
-                "Замена Zapier для <b>Claude Desktop, Cursor, Antigravity</b> и любых ИИ-агентов:\n"
+                "🎬 <b>YouTube MCP (@mcp_youtube_bot)</b>\n\n"
+                "Автопостер YouTube + Telegram (замена Zapier) для <b>Claude, Cursor, Antigravity</b> и ИИ-агентов:\n"
                 "• Загрузка YouTube Shorts / видео — <b>5 токенов</b>\n"
                 "• Очередь расписания, авто-комменты, кросспост в TG — <b>1–2 токена</b>\n"
                 "• Аналитика канала, поиск, лайки, ответы — <b>1–2 токена</b>\n\n"
@@ -220,8 +218,8 @@ class TokenBillingBot:
             )
         else:
             text = (
-                "🎬 <b>YTPost MCP — Zero-Zapier YouTube + Telegram Autoposter</b>\n\n"
-                "18 MCP tools for <b>Claude Desktop, Cursor, Antigravity</b> & AI agents:\n"
+                "🎬 <b>YouTube MCP (@mcp_youtube_bot)</b>\n\n"
+                "Zero-Zapier YouTube + Telegram Autoposter (18 MCP tools) for <b>Claude, Cursor, Antigravity</b>:\n"
                 "• Upload YouTube Shorts / videos — <b>5 tokens</b>\n"
                 "• Daily queue, auto author-comments, TG cross-post — <b>1–2 tokens</b>\n"
                 "• Channel analytics, search, likes, replies — <b>1–2 tokens</b>\n\n"
@@ -280,8 +278,8 @@ class TokenBillingBot:
         if lang == "ru":
             text = (
                 "📺 <b>Как подключить ваш YouTube-канал (2 минуты, навсегда):</b>\n\n"
-                "1. Откройте гайд в нашем GitHub: https://github.com/peter91peter91/ytpost-mcp#quick-start-3-minutes\n"
-                "2. Скачайте <code>client_secret.json</code> в Google Cloud и выполните один раз <code>ytpost-mcp --auth</code> — появится файл <code>token.json</code>.\n"
+                f"1. Откройте гайд в нашем GitHub: {REPO_URL}#quick-start-3-minutes\n"
+                "2. Скачайте <code>client_secret.json</code> в Google Cloud и выполните один раз <code>mcp-youtube-bot --auth</code> — появится файл <code>token.json</code>.\n"
                 "3. <b>Просто отправьте файл <code>token.json</code> сюда в чат</b> — бот автоматически привяжет его к вашему ключу "
                 f"<code>{info['key_prefix']}...</code> в изолированной папке.\n\n"
                 "💡 Или запускайте полностью локально на своём ПК (BYOK, 0 ₽/мес) через тот же GitHub-репозиторий."
@@ -289,8 +287,8 @@ class TokenBillingBot:
         else:
             text = (
                 "📺 <b>Connect your YouTube channel (2 minutes, permanent token):</b>\n\n"
-                "1. Follow the 3-minute OAuth guide: https://github.com/peter91peter91/ytpost-mcp#quick-start-3-minutes\n"
-                "2. Run <code>ytpost-mcp --auth</code> once to generate your permanent <code>token.json</code>.\n"
+                f"1. Follow the 3-minute OAuth guide: {REPO_URL}#quick-start-3-minutes\n"
+                "2. Run <code>mcp-youtube-bot --auth</code> once to generate your permanent <code>token.json</code>.\n"
                 "3. <b>Upload <code>token.json</code> right here in this chat</b> — the bot attaches it securely to your isolated tenant "
                 f"<code>{info['key_prefix']}...</code>.\n\n"
                 "💡 Or run 100% locally via stdio using our open GitHub repo."
@@ -327,9 +325,9 @@ class TokenBillingBot:
         if not isinstance(parsed, dict) or not (parsed.get("refresh_token") and parsed.get("client_id")):
             msg = (
                 "❌ Это не <code>token.json</code> (нет <code>refresh_token</code> и <code>client_id</code>). "
-                "Нужен файл, полученный после <code>ytpost-mcp --auth</code>."
+                "Нужен файл, полученный после <code>mcp-youtube-bot --auth</code>."
                 if lang == "ru"
-                else "❌ Missing <code>refresh_token</code> / <code>client_id</code>. Upload the <code>token.json</code> generated by <code>ytpost-mcp --auth</code>."
+                else "❌ Missing <code>refresh_token</code> / <code>client_id</code>. Upload the <code>token.json</code> generated by <code>mcp-youtube-bot --auth</code>."
             )
             self._tg("sendMessage", {"chat_id": chat_id, "text": msg, "parse_mode": "HTML"})
             return
@@ -368,7 +366,7 @@ class TokenBillingBot:
                 "📺 Tap «Connect YouTube» to link your channel."
             )
         self._tg("sendMessage", {"chat_id": chat_id, "text": text, "parse_mode": "HTML"})
-        self._notify_admin(f"🆕 Новый тест YTPost MCP: {owner} (id={user_id}), выдано {FREE_TRIAL_CREDITS} токенов ({res['key_prefix']}...)")
+        self._notify_admin(f"🆕 Новый тест @mcp_youtube_bot: {owner} (id={user_id}), выдано {FREE_TRIAL_CREDITS} токенов ({res['key_prefix']}...)")
         return res
 
     def _fulfill_paid_order(
@@ -542,7 +540,7 @@ class TokenBillingBot:
                 if pack_id in TOKEN_PACKS:
                     pack = TOKEN_PACKS[pack_id]
                     order_id = f"st_{uuid.uuid4().hex[:10]}"
-                    title = f"YTPost MCP — {pack['short_ru']}" if lang == "ru" else f"YTPost MCP — {pack['short_en']}"
+                    title = f"YouTube MCP — {pack['short_ru']}" if lang == "ru" else f"YouTube MCP — {pack['short_en']}"
                     desc = (
                         f"{pack['title_ru']}. Мгновенное начисление на API-ключ."
                         if lang == "ru"

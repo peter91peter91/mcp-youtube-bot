@@ -3,8 +3,8 @@
   "maintainers": [
     "peter91peter91"
   ],
-  "name": "ytpost-mcp",
-  "description": "Zero-Zapier YouTube + Telegram Autoposter MCP Server with 18 tools: local & URL video/Shorts uploads, daily scheduling queue, auto-comments, Telegram cross-posting, proxy support, and built-in credit/x402 USDC monetization.",
+  "name": "mcp-youtube-bot",
+  "description": "YouTube MCP (@mcp_youtube_bot) — Zero-Zapier YouTube + Telegram Autoposter MCP Server with 18 tools: local & URL video/Shorts uploads, daily scheduling queue, auto-comments, Telegram cross-posting, proxy support, and built-in credit/x402 USDC monetization.",
   "type": "mcp_server",
   "status": "stable",
   "framework": "MCP Python SDK v2",

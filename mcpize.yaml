@@ -1,6 +1,6 @@
 version: 1
-name: ytpost-mcp
-description: "Zero-Zapier YouTube + Telegram Autoposter MCP Server (Shorts, scheduling, auto-comments, analytics, cross-posting)"
+name: mcp-youtube-bot
+description: "YouTube MCP (@mcp_youtube_bot) — Zero-Zapier YouTube + Telegram Autoposter MCP Server (18 tools)"
 runtime: python
 entry: src/ytpost_mcp/server.py
 build:

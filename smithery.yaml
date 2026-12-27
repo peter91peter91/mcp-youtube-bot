@@ -1,4 +1,4 @@
-# Smithery.ai configuration for YTPost MCP
+# Smithery.ai configuration for YouTube MCP (@mcp_youtube_bot)
 # Docs: https://smithery.ai/docs/config
 startCommand:
   type: stdio
@@ -19,7 +19,7 @@ startCommand:
       clientApiKey:
         type: string
         title: Client API Key (optional)
-        description: YTPost MCP credit key (required only in api_key mode)
+        description: API key from @mcp_youtube_bot (required only in api_key mode)
       proxyUrl:
         type: string
         title: HTTP/SOCKS5 Proxy (optional)
@@ -34,7 +34,7 @@ startCommand:
         description: Target Telegram channel handle e.g. @my_channel
   commandFunction: |-
     (config) => ({
-      command: "ytpost-mcp",
+      command: "mcp-youtube-bot",
       args: ["--transport", "stdio"],
       env: {
         YTPOST_DATA_DIR: config.dataDir || "./data",

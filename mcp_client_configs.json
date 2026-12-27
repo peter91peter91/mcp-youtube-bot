@@ -1,8 +1,8 @@
 {
   "antigravity_or_claude_desktop_stdio": {
     "mcpServers": {
-      "ytpost-mcp": {
-        "command": "ytpost-mcp",
+      "mcp-youtube-bot": {
+        "command": "mcp-youtube-bot",
         "args": ["--transport", "stdio"],
         "env": {
           "YTPOST_DATA_DIR": "./data",
@@ -13,17 +13,17 @@
   },
   "remote_http_saas_api_key": {
     "mcpServers": {
-      "ytpost-mcp": {
+      "mcp-youtube-bot": {
         "serverUrl": "https://your-domain.example.com/mcp",
         "headers": {
-          "Authorization": "Bearer ytp_live_REPLACE_WITH_CUSTOMER_KEY"
+          "Authorization": "Bearer ytp_live_REPLACE_WITH_KEY_FROM_@mcp_youtube_bot"
         }
       }
     }
   },
   "remote_http_x402_usdc_agent": {
     "mcpServers": {
-      "ytpost-mcp": {
+      "mcp-youtube-bot": {
         "serverUrl": "https://your-domain.example.com/mcp",
         "headers": {
           "PAYMENT-SIGNATURE": "<base64-x402-v2-usdc-payment-payload>"

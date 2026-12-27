@@ -3,9 +3,9 @@ requires = ["setuptools>=68.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "ytpost-mcp"
+name = "mcp-youtube-bot"
 version = "1.0.0"
-description = "Zero-Zapier YouTube + Telegram Autoposter MCP Server with scheduling, auto-comments, proxy support, and built-in credit/x402/MCPize monetization."
+description = "YouTube MCP (@mcp_youtube_bot) — Zero-Zapier YouTube + Telegram Autoposter MCP Server with scheduling, auto-comments, proxy support, and built-in credit/x402/MCPize monetization."
 readme = "README.md"
 requires-python = ">=3.11"
 license = {text = "Commercial / MIT-Dual"}
@@ -24,6 +24,7 @@ dependencies = [
 ]
 
 [project.scripts]
+mcp-youtube-bot = "ytpost_mcp.cli:main"
 ytpost-mcp = "ytpost_mcp.cli:main"
 
 [tool.setuptools.packages.find]

@@ -1,17 +1,17 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.peter91peter91/ytpost-mcp",
-  "title": "YTPost MCP — Zero-Zapier YouTube + Telegram Autoposter",
-  "description": "Direct YouTube Data API v3 + Telegram MCP server (18 tools): upload Shorts/videos from local disk or URLs, manage daily schedules, auto-comments, Telegram cross-posting, analytics, and x402/credit monetization.",
+  "name": "io.github.peter91peter91/mcp-youtube-bot",
+  "title": "YouTube MCP — Zero-Zapier Autoposter & Telegram Bot (@mcp_youtube_bot)",
+  "description": "Direct YouTube Data API v3 + Telegram MCP server (18 tools): upload Shorts/videos from local disk or URLs, manage daily schedules, auto-comments, Telegram cross-posting, analytics, and Telegram Stars / x402 monetization.",
   "version": "1.0.0",
   "repository": {
-    "url": "https://github.com/peter91peter91/ytpost-mcp",
+    "url": "https://github.com/peter91peter91/mcp-youtube-bot",
     "source": "github"
   },
   "packages": [
     {
       "registryType": "pypi",
-      "identifier": "ytpost-mcp",
+      "identifier": "mcp-youtube-bot",
       "version": "1.0.0",
       "transport": {
         "type": "stdio"

@@ -15,14 +15,14 @@ from .config import Settings
 from .engine import AutoposterEngine
 
 mcp = MCPServer(
-    name="ytpost-mcp",
-    title="YTPost MCP — Zero-Zapier YouTube + Telegram Autoposter",
+    name="mcp-youtube-bot",
+    title="YouTube MCP — Autoposter & Tokens (@mcp_youtube_bot)",
     description=(
-        "Direct YouTube Data API v3 + Telegram MCP server with daily scheduling, "
+        "Direct YouTube Data API v3 + Telegram MCP server (@mcp_youtube_bot) with daily scheduling, "
         "local/URL video uploads, auto-comments, proxy support, and built-in credit/MCPize/x402 monetization."
     ),
     instructions=(
-        "Zero-Zapier YouTube + Telegram Autoposter MCP Server. "
+        "YouTube MCP (@mcp_youtube_bot) — Zero-Zapier YouTube + Telegram Autoposter MCP Server. "
         "Upload Shorts/videos from local files or public URLs, manage daily publishing queues, "
         "post auto-comments, cross-post to Telegram, and manage YouTube channel analytics & engagement."
     ),
@@ -110,7 +110,8 @@ def _format_err(exc: Exception) -> str:
 def _pricing_payload() -> dict[str, Any]:
     settings, _ = _runtime()
     return {
-        "server": "ytpost-mcp",
+        "server": "mcp-youtube-bot",
+        "bot": "@mcp_youtube_bot",
         "version": __version__,
         "billing_mode": settings.billing_mode,
         "tool_credit_costs": TOOL_CREDIT_COSTS,
@@ -133,7 +134,7 @@ def _pricing_payload() -> dict[str, Any]:
 @mcp.custom_route("/health", methods=["GET"])
 async def http_health(_request: Request) -> JSONResponse:
     settings, _ = _runtime()
-    return JSONResponse({"ok": True, "server": "ytpost-mcp", "version": __version__, "billing_mode": settings.billing_mode})
+    return JSONResponse({"ok": True, "server": "mcp-youtube-bot", "bot": "@mcp_youtube_bot", "version": __version__, "billing_mode": settings.billing_mode})
 
 
 @mcp.custom_route("/.well-known/mcp-pricing.json", methods=["GET"])
