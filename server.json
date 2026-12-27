@@ -11,8 +11,7 @@
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/peter91peter91/mcp-youtube-bot",
-      "version": "1.0.0",
+      "identifier": "ghcr.io/peter91peter91/mcp-youtube-bot:1.0.0",
       "transport": {
         "type": "stdio"
       },
