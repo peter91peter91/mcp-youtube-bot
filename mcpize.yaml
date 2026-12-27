@@ -2,10 +2,10 @@ version: 1
 name: mcp-youtube-bot
 description: "YouTube MCP (@mcp_youtube_bot) — Zero-Zapier YouTube + Telegram Autoposter MCP Server (18 tools)"
 runtime: python
-entry: src/ytpost_mcp/server.py
+entry: src/mcp_youtube_bot/server.py
 build:
   install: pip install .
 env:
-  YTPOST_BILLING_MODE: mcpize
-  YTPOST_FREE_CALLS_LIMIT: "15"
-  YTPOST_MULTI_TENANT: "1"
+  MCP_YOUTUBE_BILLING_MODE: mcpize
+  MCP_YOUTUBE_FREE_CALLS_LIMIT: "15"
+  MCP_YOUTUBE_MULTI_TENANT: "1"

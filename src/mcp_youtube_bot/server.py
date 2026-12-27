@@ -72,10 +72,20 @@ def _auth_and_engine(tool_name: str, ctx: Context | None) -> tuple[AutoposterEng
 
     auth_header = headers.get("authorization", "")
     bearer = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else ""
-    api_key = bearer or headers.get("x-api-key", "") or os.getenv("YTPOST_CLIENT_API_KEY", "")
+    api_key = (
+        bearer
+        or headers.get("x-api-key", "")
+        or os.getenv("MCP_YOUTUBE_CLIENT_API_KEY", "")
+        or os.getenv("YTPOST_CLIENT_API_KEY", "")
+    )
     mcpize_uid = headers.get("x-mcpize-user-id", "") or os.getenv("MCPIZE_USER_ID", "")
     mcpize_plan = headers.get("x-mcpize-plan-id", "") or os.getenv("MCPIZE_PLAN_ID", "")
-    x402_hdr = headers.get("payment-signature", "") or headers.get("x-payment", "") or os.getenv("YTPOST_X402_PAYMENT", "")
+    x402_hdr = (
+        headers.get("payment-signature", "")
+        or headers.get("x-payment", "")
+        or os.getenv("MCP_YOUTUBE_X402_PAYMENT", "")
+        or os.getenv("YTPOST_X402_PAYMENT", "")
+    )
 
     billing_meta = billing.authorize_and_charge(
         tool_name=tool_name,
@@ -85,7 +95,7 @@ def _auth_and_engine(tool_name: str, ctx: Context | None) -> tuple[AutoposterEng
         x402_payment_header=x402_hdr,
     )
     tenant_id = billing_meta.get("tenant_id")
-    if os.getenv("YTPOST_MULTI_TENANT", "0").strip() != "1":
+    if (os.getenv("MCP_YOUTUBE_MULTI_TENANT") or os.getenv("YTPOST_MULTI_TENANT") or "0").strip() != "1":
         tenant_id = None
     return AutoposterEngine(settings, tenant_id=tenant_id), billing_meta
 
@@ -145,13 +155,13 @@ async def http_pricing(_request: Request) -> JSONResponse:
 # ----------------------------------------------------------------------
 # MCP Resources
 # ----------------------------------------------------------------------
-@mcp.resource("ytpost://pricing")
+@mcp.resource("youtube-mcp://pricing")
 def resource_pricing() -> str:
-    """Credit/token pricing table and active billing mode for YTPost MCP."""
+    """Credit/token pricing table and active billing mode for mcp-youtube-bot."""
     return json.dumps(_pricing_payload(), ensure_ascii=False, indent=2)
 
 
-@mcp.resource("ytpost://queue")
+@mcp.resource("youtube-mcp://queue")
 def resource_queue() -> str:
     """Current YouTube publishing schedule queue (read-only snapshot)."""
     settings, _ = _runtime()
@@ -170,7 +180,12 @@ def billing_status(ctx: Context | None = None) -> str:
         headers = _extract_headers(ctx)
         auth_header = headers.get("authorization", "")
         bearer = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else ""
-        api_key = bearer or headers.get("x-api-key", "") or os.getenv("YTPOST_CLIENT_API_KEY", "")
+        api_key = (
+            bearer
+            or headers.get("x-api-key", "")
+            or os.getenv("MCP_YOUTUBE_CLIENT_API_KEY", "")
+            or os.getenv("YTPOST_CLIENT_API_KEY", "")
+        )
         key_info = billing.get_key_info(api_key) if api_key else None
         return json.dumps(
             {
@@ -458,4 +473,4 @@ def run_server(transport: str = "stdio", host: str = "0.0.0.0", port: int = 8765
 
 
 if __name__ == "__main__":
-    run_server(transport=os.getenv("YTPOST_TRANSPORT", "streamable-http"))
+    run_server(transport=os.getenv("MCP_YOUTUBE_TRANSPORT", os.getenv("YTPOST_TRANSPORT", "streamable-http")))

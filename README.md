@@ -4,7 +4,7 @@
 [![MCP SDK v2](https://img.shields.io/badge/MCP-SDK%20v2-8A2BE2.svg)](https://modelcontextprotocol.io/)
 [![Tools: 18](https://img.shields.io/badge/MCP%20Tools-18-brightgreen.svg)](#included-mcp-tools-18-tools--2-resources)
 [![Telegram Bot: @mcp_youtube_bot](https://img.shields.io/badge/Telegram%20Bot-@mcp__youtube__bot-26A5E4.svg?logo=telegram)](https://t.me/mcp_youtube_bot)
-[![Monetization: Stars + x402 USDC](https://img.shields.io/badge/Monetization-Stars%20%7C%20x402%20USDC%20%7C%20MCPize-gold.svg)](#built-in-monetization-modes-ytpost_billing_mode)
+[![Monetization: Stars + x402 USDC](https://img.shields.io/badge/Monetization-Stars%20%7C%20x402%20USDC%20%7C%20MCPize-gold.svg)](#built-in-monetization-modes-mcp_youtube_billing_mode)
 
 Turn any AI agent (**Antigravity, Claude Desktop, Cursor, Windsurf, Claude Code, OpenAI Agents**) into an autonomous YouTube & Telegram publishing studio — **with \$0/mo Zapier costs**, permanent auto-refreshing Google OAuth, resumable video uploads from local disk OR public URLs, daily scheduling, auto author-comments, Telegram cross-posting, and instant token packs via **[@mcp_youtube_bot](https://t.me/mcp_youtube_bot)**.
 
@@ -19,7 +19,7 @@ Turn any AI agent (**Antigravity, Claude Desktop, Cursor, Windsurf, Claude Code,
 | Daily Shorts schedule queue | Separate paid Zap | **Built-in queue + 24/7 daemon** |
 | Auto author-comment after upload | Extra Zap step | **Built-in** |
 | Telegram channel cross-post + alerts | Extra Zap step | **Built-in** |
-| Proxy support (HTTP / SOCKS5) | No | **Built-in (`YTPOST_PROXY`)** |
+| Proxy support (HTTP / SOCKS5) | No | **Built-in (`MCP_YOUTUBE_PROXY`)** |
 | Full YouTube management & engagement | Limited | **18 MCP tools** (upload, update, delete, thumbnail, search, comments, replies, likes) |
 | Built-in Monetization | No | **BYOK + [@mcp_youtube_bot](https://t.me/mcp_youtube_bot) Stars/RUB + MCPize + x402 USDC** |
 
@@ -53,7 +53,7 @@ Turn any AI agent (**Antigravity, Claude Desktop, Cursor, Windsurf, Claude Code,
 - `runs_history` — Zapier-style execution history (`runs.json`)
 - `billing_status` — inspect active monetization mode, per-tool credit cost, and caller's balance
 
-**MCP Resources:** `ytpost://pricing`, `ytpost://queue`  
+**MCP Resources:** `youtube-mcp://pricing`, `youtube-mcp://queue`  
 **HTTP Discovery Endpoints (Streamable HTTP mode):** `GET /health`, `GET /.well-known/mcp-pricing.json`
 
 ---
@@ -89,7 +89,7 @@ docker compose --profile billing up -d --build
 
 ---
 
-## Built-In Monetization Modes (`YTPOST_BILLING_MODE`)
+## Built-In Monetization Modes (`MCP_YOUTUBE_BILLING_MODE`)
 
 1. **`byok` (Default — Self-Hosted):** Unlimited personal or boxed-license use.
 2. **`api_key` (Token Packs via [@mcp_youtube_bot](https://t.me/mcp_youtube_bot)):** Built-in SQLite credit ledger (`billing.sqlite3`) + 24/7 automated Telegram Billing Bot (`mcp-youtube-bot --billing-bot`) supporting **Telegram Stars (`XTR`)** globally and **YooKassa (RUB/SBP)**.

@@ -37,10 +37,10 @@ startCommand:
       command: "mcp-youtube-bot",
       args: ["--transport", "stdio"],
       env: {
-        YTPOST_DATA_DIR: config.dataDir || "./data",
-        YTPOST_BILLING_MODE: config.billingMode || "byok",
-        YTPOST_CLIENT_API_KEY: config.clientApiKey || "",
-        YTPOST_PROXY: config.proxyUrl || "",
+        MCP_YOUTUBE_DATA_DIR: config.dataDir || "./data",
+        MCP_YOUTUBE_BILLING_MODE: config.billingMode || "byok",
+        MCP_YOUTUBE_CLIENT_API_KEY: config.clientApiKey || "",
+        MCP_YOUTUBE_PROXY: config.proxyUrl || "",
         TELEGRAM_BOT_TOKEN: config.telegramBotToken || "",
         TELEGRAM_CROSSPOST_CHANNEL: config.telegramCrosspostChannel || ""
       }

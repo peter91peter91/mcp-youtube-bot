@@ -59,7 +59,7 @@ class TokenBillingBot:
         self.store = store
         self.token = settings.billing_bot_token or settings.telegram_bot_token
         if not self.token:
-            raise RuntimeError("Set YTPOST_BILLING_BOT_TOKEN (or TELEGRAM_BOT_TOKEN) to run --billing-bot.")
+            raise RuntimeError("Set MCP_YOUTUBE_BOT_TOKEN (or TELEGRAM_BOT_TOKEN) to run --billing-bot.")
         self.base_url = f"https://api.telegram.org/bot{self.token}"
         self.file_url = f"https://api.telegram.org/file/bot{self.token}"
         self._user_lang: dict[int, str] = {}
@@ -486,7 +486,7 @@ class TokenBillingBot:
                 lbl = "🔌 Конфиг MCP (подставьте ваш ключ):" if lang == "ru" else "🔌 MCP Config (paste your key):"
                 self._tg(
                     "sendMessage",
-                    {"chat_id": chat_id, "text": f"{lbl}\n<pre>{self._mcp_snippet('ytp_live_YOUR_KEY')}</pre>", "parse_mode": "HTML"},
+                    {"chat_id": chat_id, "text": f"{lbl}\n<pre>{self._mcp_snippet('ymcp_live_YOUR_KEY')}</pre>", "parse_mode": "HTML"},
                 )
             else:
                 self._send_welcome(chat_id, user_id, lang)
@@ -517,7 +517,7 @@ class TokenBillingBot:
                 lbl = "🔌 Конфиг MCP:" if lang == "ru" else "🔌 MCP Config:"
                 self._tg(
                     "sendMessage",
-                    {"chat_id": chat_id, "text": f"{lbl}\n<pre>{self._mcp_snippet('ytp_live_YOUR_KEY')}</pre>", "parse_mode": "HTML"},
+                    {"chat_id": chat_id, "text": f"{lbl}\n<pre>{self._mcp_snippet('ymcp_live_YOUR_KEY')}</pre>", "parse_mode": "HTML"},
                 )
             elif data == "x402":
                 self._tg(

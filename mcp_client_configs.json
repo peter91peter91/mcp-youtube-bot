@@ -5,8 +5,8 @@
         "command": "mcp-youtube-bot",
         "args": ["--transport", "stdio"],
         "env": {
-          "YTPOST_DATA_DIR": "./data",
-          "YTPOST_BILLING_MODE": "byok"
+          "MCP_YOUTUBE_DATA_DIR": "./data",
+          "MCP_YOUTUBE_BILLING_MODE": "byok"
         }
       }
     }
@@ -16,7 +16,7 @@
       "mcp-youtube-bot": {
         "serverUrl": "https://your-domain.example.com/mcp",
         "headers": {
-          "Authorization": "Bearer ytp_live_REPLACE_WITH_KEY_FROM_@mcp_youtube_bot"
+          "Authorization": "Bearer ymcp_live_REPLACE_WITH_KEY_FROM_@mcp_youtube_bot"
         }
       }
     }

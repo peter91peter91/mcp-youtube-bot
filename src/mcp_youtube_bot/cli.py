@@ -24,10 +24,10 @@ def _print_json(data: object) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        prog="ytpost-mcp",
-        description="YTPost MCP — Zero-Zapier YouTube + Telegram Autoposter MCP Server & Monetization CLI",
+        prog="mcp-youtube-bot",
+        description="YouTube MCP (@mcp_youtube_bot) — Zero-Zapier YouTube + Telegram Autoposter MCP Server & Monetization CLI",
     )
-    parser.add_argument("--data-dir", type=str, default="", help="Override YTPOST_DATA_DIR path")
+    parser.add_argument("--data-dir", type=str, default="", help="Override MCP_YOUTUBE_DATA_DIR path")
 
     # Server mode
     parser.add_argument(
@@ -75,7 +75,7 @@ def main() -> None:
         return
     if args.daemon:
         eng = AutoposterEngine(settings)
-        print(f"[DAEMON] YTPost scheduler started (data_dir={settings.data_dir})", flush=True)
+        print(f"[DAEMON] mcp-youtube-bot scheduler started (data_dir={settings.data_dir})", flush=True)
         while True:
             try:
                 sched = eng.load_schedule()

@@ -1,38 +1,38 @@
 services:
-  ytpost-mcp:
+  mcp-youtube-server:
     build: .
-    container_name: ytpost_mcp
+    container_name: mcp_youtube_server
     restart: unless-stopped
     ports:
       - "8765:8765"
     env_file:
       - .env
     environment:
-      - YTPOST_DATA_DIR=/data
+      - MCP_YOUTUBE_DATA_DIR=/data
     volumes:
       - ./data:/data
 
-  ytpost-scheduler:
+  mcp-youtube-scheduler:
     build: .
-    container_name: ytpost_scheduler
+    container_name: mcp_youtube_scheduler
     restart: unless-stopped
     env_file:
       - .env
     environment:
-      - YTPOST_DATA_DIR=/data
+      - MCP_YOUTUBE_DATA_DIR=/data
     volumes:
       - ./data:/data
-    command: ["ytpost-mcp", "--daemon"]
+    command: ["mcp-youtube-bot", "--daemon"]
 
-  ytpost-billing-bot:
+  mcp-youtube-billing-bot:
     build: .
-    container_name: ytpost_billing_bot
+    container_name: mcp_youtube_billing_bot
     restart: unless-stopped
     profiles: ["billing"]
     env_file:
       - .env
     environment:
-      - YTPOST_DATA_DIR=/data
+      - MCP_YOUTUBE_DATA_DIR=/data
     volumes:
       - ./data:/data
-    command: ["ytpost-mcp", "--billing-bot"]
+    command: ["mcp-youtube-bot", "--billing-bot"]

@@ -18,17 +18,17 @@
       },
       "environmentVariables": [
         {
-          "name": "YTPOST_DATA_DIR",
+          "name": "MCP_YOUTUBE_DATA_DIR",
           "description": "Directory storing client_secret.json, token.json, and schedule.json",
           "isRequired": false
         },
         {
-          "name": "YTPOST_BILLING_MODE",
+          "name": "MCP_YOUTUBE_BILLING_MODE",
           "description": "Monetization mode: byok | api_key | mcpize | x402",
           "isRequired": false
         },
         {
-          "name": "YTPOST_PROXY",
+          "name": "MCP_YOUTUBE_PROXY",
           "description": "Optional HTTP or SOCKS5 proxy for YouTube and Telegram APIs",
           "isRequired": false
         },

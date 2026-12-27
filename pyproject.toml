@@ -24,8 +24,7 @@ dependencies = [
 ]
 
 [project.scripts]
-mcp-youtube-bot = "ytpost_mcp.cli:main"
-ytpost-mcp = "ytpost_mcp.cli:main"
+mcp-youtube-bot = "mcp_youtube_bot.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

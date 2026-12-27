@@ -9,11 +9,11 @@ from typing import Any
 
 import pytest
 
-from ytpost_mcp import server
-from ytpost_mcp.billing import BillingError, BillingStore
-from ytpost_mcp.billing_bot import TokenBillingBot
-from ytpost_mcp.config import Settings
-from ytpost_mcp.engine import AutoposterEngine
+from mcp_youtube_bot import server
+from mcp_youtube_bot.billing import BillingError, BillingStore
+from mcp_youtube_bot.billing_bot import TokenBillingBot
+from mcp_youtube_bot.config import Settings
+from mcp_youtube_bot.engine import AutoposterEngine
 
 
 def _make_settings(tmp_path: Path, mode: str = "byok", **overrides: Any) -> Settings:
@@ -71,13 +71,13 @@ def test_mcp_registers_all_18_tools_and_2_resources() -> None:
 
     resources = asyncio.run(server.mcp.list_resources())
     uris = {str(r.uri) for r in resources}
-    assert "ytpost://pricing" in uris
-    assert "ytpost://queue" in uris
+    assert "youtube-mcp://pricing" in uris
+    assert "youtube-mcp://queue" in uris
 
 
 def test_queue_lifecycle_via_mcp_tools(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("YTPOST_DATA_DIR", str(tmp_path))
-    monkeypatch.setenv("YTPOST_BILLING_MODE", "byok")
+    monkeypatch.setenv("MCP_YOUTUBE_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("MCP_YOUTUBE_BILLING_MODE", "byok")
     server.configure_runtime(str(tmp_path))
 
     add_res = json.loads(

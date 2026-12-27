@@ -68,7 +68,7 @@ def build_x402_requirements(settings: Settings, tool_name: str, price_usdc: floa
         "payTo": settings.x402_wallet,
         "maxTimeoutSeconds": 60,
         "resource": f"{settings.mcp_public_url}#tool/{tool_name}",
-        "description": f"YTPost MCP tool call: {tool_name} (${price_usdc:.4f} USDC)",
+        "description": f"YouTube MCP (@mcp_youtube_bot) tool call: {tool_name} (${price_usdc:.4f} USDC)",
         "extra": {"name": "USD Coin", "version": "2"},
     }
 
@@ -228,7 +228,7 @@ class BillingStore:
         credits: int = 100,
         telegram_user_id: str = "",
     ) -> dict[str, Any]:
-        raw_key = f"ytp_live_{secrets.token_hex(20)}"
+        raw_key = f"ymcp_live_{secrets.token_hex(20)}"
         prefix = raw_key[:16]
         kh = _hash_key(raw_key)
         created = _utc_now()
@@ -424,7 +424,7 @@ class BillingStore:
             raw = api_key.strip()
             if not raw:
                 raise BillingError(
-                    "Missing API key. Pass `Authorization: Bearer <key>` / `X-API-Key` header or set YTPOST_CLIENT_API_KEY.",
+                    "Missing API key. Pass `Authorization: Bearer <key>` / `X-API-Key` header or set MCP_YOUTUBE_CLIENT_API_KEY.",
                     code="API_KEY_REQUIRED",
                     payment_details={"topup_url": self.settings.topup_url},
                 )
@@ -508,7 +508,7 @@ class BillingStore:
             reqs = build_x402_requirements(self.settings, tool_name, price)
             if not x402_payment_header.strip():
                 raise BillingError(
-                    f"HTTP 402 Payment Required: pay {price:.4f} USDC on {self.settings.x402_network} to {self.settings.x402_wallet or '<configure YTPOST_X402_WALLET>'}",
+                    f"HTTP 402 Payment Required: pay {price:.4f} USDC on {self.settings.x402_network} to {self.settings.x402_wallet or '<configure MCP_YOUTUBE_X402_WALLET>'}",
                     code="HTTP_402_PAYMENT_REQUIRED",
                     payment_details={
                         **reqs,

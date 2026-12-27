@@ -167,7 +167,7 @@ class AutoposterEngine:
             return creds
         if not interactive:
             raise RuntimeError(
-                f"No valid YouTube OAuth token at {self.token_file}. Run `ytpost-mcp --auth` once to authorize."
+                f"No valid YouTube OAuth token at {self.token_file}. Run `mcp-youtube-bot --auth` once to authorize."
             )
         if not self.client_secret_file.exists():
             raise FileNotFoundError(
@@ -392,9 +392,9 @@ class AutoposterEngine:
         if not clean_url:
             raise ValueError("Provide either `file_path` (local MP4) or `url` (public MP4 URL).")
 
-        tmp = Path(tempfile.gettempdir()) / f"ytpost_{_safe_tenant_slug(item_id)}_{int(time.time())}.mp4"
+        tmp = Path(tempfile.gettempdir()) / f"ymcp_{_safe_tenant_slug(item_id)}_{int(time.time())}.mp4"
         sess = self._requests_session()
-        with sess.get(clean_url, headers={"User-Agent": "YTPost-MCP/1.0"}, timeout=120, stream=True) as r:
+        with sess.get(clean_url, headers={"User-Agent": "mcp-youtube-bot/1.0"}, timeout=120, stream=True) as r:
             r.raise_for_status()
             with open(tmp, "wb") as out_f:
                 for chunk in r.iter_content(chunk_size=262144):
@@ -494,7 +494,7 @@ class AutoposterEngine:
                 {"video_id": vid_id, "comment_id": comment_id, "tg_crosspost": tg_ok, "thumbnail": thumb_ok},
             )
             self.notify_telegram(
-                f"YouTube video published via YTPost MCP\nTitle: {title}\nURL: {vid_url}\n"
+                f"YouTube video published via @mcp_youtube_bot\nTitle: {title}\nURL: {vid_url}\n"
                 f"Author comment: {'yes' if comment_id else 'no'} | TG crosspost: {'yes' if tg_ok else 'no'}"
             )
             return {
