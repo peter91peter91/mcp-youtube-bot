@@ -400,15 +400,18 @@ class TokenBillingBot:
                 status="pending",
             )
 
+        # Atomically claim the order as paid FIRST to prevent double-crediting under concurrent retries
+        first_time = self.store.mark_order_paid(order_id, "", provider_payment_id)
+        if not first_time:
+            return {"already_fulfilled": True}
+
         res = self.store.grant_or_topup_telegram_user(
             telegram_user_id=user_id,
             owner=owner,
             credits=pack["credits"],
             plan=pack["plan"],
         )
-        first_time = self.store.mark_order_paid(order_id, res["key_prefix"], provider_payment_id)
-        if not first_time:
-            return {"already_fulfilled": True}
+        self.store.set_order_key_prefix(order_id, res["key_prefix"])
 
         if res["is_new_key"]:
             key_text = (
@@ -591,7 +594,7 @@ class TokenBillingBot:
             elif data.startswith("ykcheck:"):
                 order_id = data.split(":", 1)[1]
                 order = self.store.get_order(order_id)
-                if not order:
+                if not order or str(order.get("telegram_user_id", "")) != str(user_id):
                     self._tg("sendMessage", {"chat_id": chat_id, "text": "Заказ не найден."})
                     return
                 if order["status"] == "paid":

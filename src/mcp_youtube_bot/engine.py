@@ -1,8 +1,10 @@
 """Core Zero-Zapier YouTube Data API v3 + Telegram Automation Engine."""
 from __future__ import annotations
 
+import ipaddress
 import json
 import re
+import socket
 import tempfile
 import time
 import urllib.parse
@@ -27,6 +29,10 @@ SCOPES = [
 ]
 
 
+VALID_PRIVACY_STATUSES = {"public", "unlisted", "private"}
+RESTRICTED_INTERNAL_FILENAMES = {"token.json", "client_secret.json", "billing.sqlite3", ".env"}
+
+
 def _safe_tenant_slug(tenant_id: str) -> str:
     return re.sub(r"[^a-zA-Z0-9_-]", "_", tenant_id)[:48] or "default"
 
@@ -35,20 +41,70 @@ def _strip_https_urls(text: str) -> str:
     return re.sub(r"https?://\S+", "", text).replace("  ", " ").strip()
 
 
+def _validate_iso_date(date_str: str) -> str:
+    cleaned = (date_str or "").strip()
+    try:
+        datetime.strptime(cleaned, "%Y-%m-%d")
+    except ValueError as exc:
+        raise ValueError(f"Invalid date `{date_str}`. Expected YYYY-MM-DD (e.g. 2027-01-15).") from exc
+    return cleaned
+
+
+def _validate_privacy(status: str) -> str:
+    cleaned = (status or "").strip().lower()
+    if cleaned not in VALID_PRIVACY_STATUSES:
+        raise ValueError(f"Invalid privacy_status `{status}`. Allowed: public, unlisted, private.")
+    return cleaned
+
+
 class AutoposterEngine:
     """Direct YouTube + Telegram publishing, scheduling, and channel management engine."""
 
     def __init__(self, settings: Settings, tenant_id: str | None = None):
         self.settings = settings
+        self.is_tenant = bool(tenant_id)
         if tenant_id:
-            self.work_dir = settings.data_dir / "tenants" / _safe_tenant_slug(tenant_id)
+            self.work_dir = (settings.data_dir / "tenants" / _safe_tenant_slug(tenant_id)).resolve()
         else:
-            self.work_dir = settings.data_dir
+            self.work_dir = settings.data_dir.resolve()
         self.work_dir.mkdir(parents=True, exist_ok=True)
         self.client_secret_file = self.work_dir / "client_secret.json"
         self.token_file = self.work_dir / "token.json"
         self.schedule_file = self.work_dir / "schedule.json"
         self.runs_file = self.work_dir / "runs.json"
+
+    def _safe_local_path(self, raw_path: str) -> Path:
+        p = Path(raw_path)
+        if not p.is_absolute():
+            p = self.work_dir / p
+        resolved = p.resolve()
+        if self.is_tenant:
+            if not resolved.is_relative_to(self.work_dir):
+                raise PermissionError("Access denied: file_path must stay inside the isolated tenant directory.")
+            if resolved.name.lower() in RESTRICTED_INTERNAL_FILENAMES:
+                raise PermissionError(f"Access denied: reading internal file `{resolved.name}` is not allowed.")
+        return resolved
+
+    def _validate_public_url(self, clean_url: str) -> None:
+        parsed = urllib.parse.urlparse(clean_url)
+        if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
+            raise ValueError(f"Invalid video URL `{clean_url}`: only http:// and https:// URLs are allowed.")
+        host = parsed.hostname.strip().lower()
+        if host in ("169.254.169.254", "metadata.google.internal"):
+            raise PermissionError("Access denied: cloud metadata URLs are blocked.")
+        if self.is_tenant:
+            if host in ("localhost", "127.0.0.1", "::1", "0.0.0.0", "host.docker.internal"):
+                raise PermissionError("Access denied: private/loopback URLs are blocked in multi-tenant mode.")
+            try:
+                infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)
+                for _, _, _, _, sockaddr in infos:
+                    ip_obj = ipaddress.ip_address(sockaddr[0])
+                    if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_reserved or ip_obj.is_multicast:
+                        raise PermissionError("Access denied: URL resolves to a private or loopback IP address.")
+            except PermissionError:
+                raise
+            except OSError:
+                pass
 
     # ------------------------------------------------------------------
     # Network & Proxy Helpers
@@ -174,6 +230,8 @@ class AutoposterEngine:
                 f"Place Google Cloud OAuth Desktop client JSON at: {self.client_secret_file}"
             )
         flow = InstalledAppFlow.from_client_secrets_file(str(self.client_secret_file), SCOPES)
+        if self.settings.proxy_url:
+            flow.oauth2session.proxies = {"http": self.settings.proxy_url, "https": self.settings.proxy_url}
         creds = flow.run_local_server(port=0, prompt="consent", access_type="offline")
         self.token_file.write_text(creds.to_json(), encoding="utf-8")
         return creds
@@ -298,7 +356,7 @@ class AutoposterEngine:
         if tags is not None:
             sn["tags"] = tags
         if privacy_status is not None:
-            st["privacyStatus"] = privacy_status
+            st["privacyStatus"] = _validate_privacy(privacy_status)
         yt.videos().update(part="snippet,status", body={"id": video_id, "snippet": sn, "status": st}).execute()
         self._record_run("update_video", "ok", video_id, {"title": sn.get("title")})
         return {
@@ -316,14 +374,19 @@ class AutoposterEngine:
         return {"deleted": True, "video_id": video_id}
 
     def set_thumbnail(self, video_id: str, image_path: str) -> dict[str, Any]:
-        p = Path(image_path)
-        if not p.is_absolute():
-            p = self.work_dir / p
+        p = self._safe_local_path(image_path)
         if not p.exists():
             raise FileNotFoundError(f"Thumbnail file not found: {p}")
         mime = "image/png" if p.suffix.lower() == ".png" else "image/jpeg"
         yt = self._youtube(interactive=False)
-        yt.thumbnails().set(videoId=video_id, media_body=MediaFileUpload(str(p), mimetype=mime)).execute()
+        media = MediaFileUpload(str(p), mimetype=mime)
+        try:
+            yt.thumbnails().set(videoId=video_id, media_body=media).execute()
+        finally:
+            try:
+                media.stream().close()
+            except Exception:
+                pass
         self._record_run("thumbnail", "ok", video_id, {"file": p.name})
         return {"updated": True, "video_id": video_id, "thumbnail": p.name}
 
@@ -380,9 +443,7 @@ class AutoposterEngine:
     # ------------------------------------------------------------------
     def _resolve_video_file(self, file_path: str = "", url: str = "", item_id: str = "vid") -> tuple[Path, bool]:
         if file_path:
-            p = Path(file_path)
-            if not p.is_absolute():
-                p = self.work_dir / p
+            p = self._safe_local_path(file_path)
             if p.exists():
                 return p, False
             if not url:
@@ -391,6 +452,7 @@ class AutoposterEngine:
         clean_url = (url or "").strip()
         if not clean_url:
             raise ValueError("Provide either `file_path` (local MP4) or `url` (public MP4 URL).")
+        self._validate_public_url(clean_url)
 
         tmp = Path(tempfile.gettempdir()) / f"ymcp_{_safe_tenant_slug(item_id)}_{int(time.time())}.mp4"
         sess = self._requests_session()
@@ -424,6 +486,7 @@ class AutoposterEngine:
         strip_urls: bool = False,
         item_id: str = "direct_upload",
     ) -> dict[str, Any]:
+        privacy_status = _validate_privacy(privacy_status)
         yt = self._youtube(interactive=False)
         video_path, is_temp = self._resolve_video_file(file_path=file_path, url=url, item_id=item_id)
         try:
@@ -449,6 +512,7 @@ class AutoposterEngine:
             vid_id = ""
             last_exc: Exception | None = None
             for attempt in range(1, 4):
+                media = None
                 try:
                     media = MediaFileUpload(str(video_path), mimetype="video/mp4", resumable=True, chunksize=2 * 1024 * 1024)
                     request = yt.videos().insert(part="snippet,status", body=body, media_body=media)
@@ -461,6 +525,12 @@ class AutoposterEngine:
                     last_exc = exc
                     if attempt < 3:
                         time.sleep(attempt * 10)
+                finally:
+                    if media is not None:
+                        try:
+                            media.stream().close()
+                        except Exception:
+                            pass
             if not vid_id:
                 raise RuntimeError(f"YouTube upload failed after 3 attempts: {last_exc}")
 
@@ -562,6 +632,14 @@ class AutoposterEngine:
     ) -> dict[str, Any]:
         if not file_path and not url:
             raise ValueError("Provide either `file_path` or `url`.")
+        date = _validate_iso_date(date)
+        privacy_status = _validate_privacy(privacy_status)
+        if file_path:
+            self._safe_local_path(file_path)
+        if url:
+            self._validate_public_url(url.strip())
+        if thumbnail_path:
+            self._safe_local_path(thumbnail_path)
         data = self.load_schedule()
         if any(x.get("id") == item_id for x in data.get("queue", [])):
             raise ValueError(f"Queue item with id `{item_id}` already exists.")

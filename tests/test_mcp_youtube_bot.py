@@ -134,7 +134,7 @@ def test_billing_api_key_credits_flow(tmp_path: Path) -> None:
     assert summary["total_credits_spent"] == 10
 
 
-def test_billing_mcpize_and_x402_v2_modes(tmp_path: Path) -> None:
+def test_billing_mcpize_and_x402_v2_modes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     s_mcpize = _make_settings(tmp_path / "m", mode="mcpize", free_calls_limit=2)
     st_m = BillingStore(s_mcpize)
     st_m.authorize_and_charge("youtube_search", mcpize_user_id="u1", mcpize_plan_id="free")
@@ -145,7 +145,8 @@ def test_billing_mcpize_and_x402_v2_modes(tmp_path: Path) -> None:
     pro_res = st_m.authorize_and_charge("youtube_upload_video", mcpize_user_id="u1", mcpize_plan_id="pro")
     assert pro_res["plan"] == "pro"
 
-    # x402 v2 challenge & Base64 PAYMENT-SIGNATURE validation
+    # x402 v2 challenge & strict facilitator verification
+    monkeypatch.delenv("MCP_YOUTUBE_X402_ALLOW_UNVERIFIED", raising=False)
     s_x402 = _make_settings(tmp_path / "x", mode="x402")
     st_x = BillingStore(s_x402)
     with pytest.raises(BillingError) as exc_x:
@@ -161,8 +162,14 @@ def test_billing_mcpize_and_x402_v2_modes(tmp_path: Path) -> None:
         st_x.authorize_and_charge("youtube_upload_video", x402_payment_header="not-valid-base64-json!!!")
     assert bad_sig.value.code == "X402_INVALID_SIGNATURE"
 
-    # Valid Base64 JSON signature accepted
+    # Without facilitator URL, unverified signatures MUST be rejected by default
     sig_b64 = base64.b64encode(json.dumps({"payer": "0xabc", "signature": "0xsig"}).encode("utf-8")).decode("ascii")
+    with pytest.raises(BillingError) as no_fac:
+        st_x.authorize_and_charge("youtube_upload_video", x402_payment_header=sig_b64)
+    assert no_fac.value.code == "X402_FACILITATOR_NOT_CONFIGURED"
+
+    # Explicit local dev flag allows mock signature
+    monkeypatch.setenv("MCP_YOUTUBE_X402_ALLOW_UNVERIFIED", "1")
     ok_x = st_x.authorize_and_charge("youtube_upload_video", x402_payment_header=sig_b64)
     assert ok_x["charged_usdc"] == 0.05
     assert ok_x["payer"] == "0xabc"
@@ -260,3 +267,45 @@ def test_engine_tenant_isolation(tmp_path: Path) -> None:
     eng_a.queue_add(item_id="a1", date="2027-01-10", title="A", url="https://example.com/a.mp4")
     assert eng_a.queue_list()["total"] == 1
     assert eng_b.queue_list()["total"] == 0
+
+    # Path traversal across tenants must be blocked
+    victim_token = eng_b.work_dir / "token.json"
+    victim_token.write_text('{"refresh_token":"secret"}', encoding="utf-8")
+    with pytest.raises(PermissionError):
+        eng_a._resolve_video_file(file_path=str(victim_token))
+    with pytest.raises(PermissionError):
+        eng_a._resolve_video_file(url="http://127.0.0.1:8765/health")
+
+
+def test_no_charge_on_failed_or_idle_tool_calls(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MCP_YOUTUBE_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("MCP_YOUTUBE_BILLING_MODE", "api_key")
+    monkeypatch.setenv("MCP_YOUTUBE_MULTI_TENANT", "1")
+    _, store = server.configure_runtime(str(tmp_path))
+    issued = store.create_key(owner="@tester", plan="starter", credits=10)
+    monkeypatch.setenv("MCP_YOUTUBE_CLIENT_API_KEY", issued["api_key"])
+
+    # 1. Idle schedule_run_due (0 uploads) MUST charge 0 credits
+    idle_res = json.loads(server.schedule_run_due())
+    assert idle_res["ok"] is True
+    assert idle_res["status"] == "idle"
+    assert idle_res["_billing"]["charged_credits"] == 0
+    assert store.get_key_info(issued["api_key"])["credits"] == 10  # type: ignore[index]
+
+    # 2. Failed youtube_upload_video (no token.json) MUST charge 0 credits
+    fail_res = json.loads(server.youtube_upload_video(title="Fail Test"))
+    assert fail_res["ok"] is False
+    assert store.get_key_info(issued["api_key"])["credits"] == 10  # type: ignore[index]
+
+    # 3. Direct resource_queue MUST be restricted in SaaS / multi-tenant mode
+    q_res = json.loads(server.resource_queue())
+    assert q_res.get("restricted") is True
+
+
+def test_queue_validation_date_and_privacy(tmp_path: Path) -> None:
+    settings = _make_settings(tmp_path, mode="byok")
+    eng = AutoposterEngine(settings)
+    with pytest.raises(ValueError):
+        eng.queue_add(item_id="bad_date", date="tomorrow", title="Oops", url="https://example.com/a.mp4")
+    with pytest.raises(ValueError):
+        eng.queue_add(item_id="bad_priv", date="2027-02-01", title="Oops", url="https://example.com/a.mp4", privacy_status="secret")

@@ -3,7 +3,17 @@ from __future__ import annotations
 
 import json
 import os
+import sys
+from collections.abc import Callable
+from pathlib import Path
 from typing import Any
+
+# Support direct execution (`python src/mcp_youtube_bot/server.py`) as well as package import
+if __package__ in (None, ""):
+    _src_root = str(Path(__file__).resolve().parent.parent)
+    if _src_root not in sys.path:
+        sys.path.insert(0, _src_root)
+    __package__ = "mcp_youtube_bot"
 
 from mcp.server.mcpserver import Context, MCPServer
 from starlette.requests import Request
@@ -66,38 +76,53 @@ def _extract_headers(ctx: Context | None) -> dict[str, str]:
     return headers
 
 
-def _auth_and_engine(tool_name: str, ctx: Context | None) -> tuple[AutoposterEngine, dict[str, Any]]:
-    settings, billing = _runtime()
-    headers = _extract_headers(ctx)
+def _is_multi_tenant() -> bool:
+    return (os.getenv("MCP_YOUTUBE_MULTI_TENANT") or os.getenv("YTPOST_MULTI_TENANT") or "0").strip() == "1"
 
-    auth_header = headers.get("authorization", "")
-    bearer = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else ""
-    api_key = (
-        bearer
-        or headers.get("x-api-key", "")
-        or os.getenv("MCP_YOUTUBE_CLIENT_API_KEY", "")
-        or os.getenv("YTPOST_CLIENT_API_KEY", "")
-    )
-    mcpize_uid = headers.get("x-mcpize-user-id", "") or os.getenv("MCPIZE_USER_ID", "")
-    mcpize_plan = headers.get("x-mcpize-plan-id", "") or os.getenv("MCPIZE_PLAN_ID", "")
-    x402_hdr = (
-        headers.get("payment-signature", "")
-        or headers.get("x-payment", "")
-        or os.getenv("MCP_YOUTUBE_X402_PAYMENT", "")
-        or os.getenv("YTPOST_X402_PAYMENT", "")
-    )
 
-    billing_meta = billing.authorize_and_charge(
-        tool_name=tool_name,
-        api_key=api_key,
-        mcpize_user_id=mcpize_uid,
-        mcpize_plan_id=mcpize_plan,
-        x402_payment_header=x402_hdr,
-    )
-    tenant_id = billing_meta.get("tenant_id")
-    if (os.getenv("MCP_YOUTUBE_MULTI_TENANT") or os.getenv("YTPOST_MULTI_TENANT") or "0").strip() != "1":
-        tenant_id = None
-    return AutoposterEngine(settings, tenant_id=tenant_id), billing_meta
+def _run_tool(
+    tool_name: str,
+    ctx: Context | None,
+    fn: Callable[[AutoposterEngine], dict[str, Any]],
+    cost_fn: Callable[[dict[str, Any]], int | None] | None = None,
+) -> str:
+    """Authorize caller, execute tool, and charge credits ONLY if execution succeeds."""
+    try:
+        settings, billing = _runtime()
+        headers = _extract_headers(ctx)
+
+        auth_header = headers.get("authorization", "")
+        bearer = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else ""
+        api_key = (
+            bearer
+            or headers.get("x-api-key", "")
+            or os.getenv("MCP_YOUTUBE_CLIENT_API_KEY", "")
+            or os.getenv("YTPOST_CLIENT_API_KEY", "")
+        )
+        mcpize_uid = headers.get("x-mcpize-user-id", "") or os.getenv("MCPIZE_USER_ID", "")
+        mcpize_plan = headers.get("x-mcpize-plan-id", "") or os.getenv("MCPIZE_PLAN_ID", "")
+        x402_hdr = (
+            headers.get("payment-signature", "")
+            or headers.get("x-payment", "")
+            or os.getenv("MCP_YOUTUBE_X402_PAYMENT", "")
+            or os.getenv("YTPOST_X402_PAYMENT", "")
+        )
+
+        auth_ctx = billing.authorize_call(
+            tool_name=tool_name,
+            api_key=api_key,
+            mcpize_user_id=mcpize_uid,
+            mcpize_plan_id=mcpize_plan,
+            x402_payment_header=x402_hdr,
+        )
+        tenant_id = auth_ctx.get("tenant_id") if _is_multi_tenant() else None
+        eng = AutoposterEngine(settings, tenant_id=tenant_id)
+        result = fn(eng)
+        actual_cost = cost_fn(result) if cost_fn is not None else None
+        billing_meta = billing.commit_charge(auth_ctx, actual_cost=actual_cost)
+        return _format_ok(result, billing_meta)
+    except Exception as exc:
+        return _format_err(exc)
 
 
 def _format_ok(result: dict[str, Any], billing_meta: dict[str, Any]) -> str:
@@ -163,8 +188,17 @@ def resource_pricing() -> str:
 
 @mcp.resource("youtube-mcp://queue")
 def resource_queue() -> str:
-    """Current YouTube publishing schedule queue (read-only snapshot)."""
+    """Current YouTube publishing schedule queue (read-only snapshot in single-tenant BYOK mode)."""
     settings, _ = _runtime()
+    if settings.billing_mode != "byok" or _is_multi_tenant():
+        return json.dumps(
+            {
+                "restricted": True,
+                "message": "Direct queue resource is disabled in multi-tenant/SaaS mode. Call the authenticated `schedule_queue_list` tool instead.",
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
     eng = AutoposterEngine(settings)
     return json.dumps(eng.queue_list(), ensure_ascii=False, indent=2)
 
@@ -208,41 +242,25 @@ def billing_status(ctx: Context | None = None) -> str:
 @mcp.tool()
 def youtube_whoami(ctx: Context | None = None) -> str:
     """Return connected YouTube channel name, handle, subscriber count, video count, and total views."""
-    try:
-        eng, bm = _auth_and_engine("youtube_whoami", ctx)
-        return _format_ok(eng.whoami(), bm)
-    except Exception as exc:
-        return _format_err(exc)
+    return _run_tool("youtube_whoami", ctx, lambda eng: eng.whoami())
 
 
 @mcp.tool()
 def youtube_list_videos(limit: int = 15, ctx: Context | None = None) -> str:
     """List latest videos on the connected YouTube channel with views, likes, comments, and privacy status."""
-    try:
-        eng, bm = _auth_and_engine("youtube_list_videos", ctx)
-        return _format_ok(eng.list_videos(limit=limit), bm)
-    except Exception as exc:
-        return _format_err(exc)
+    return _run_tool("youtube_list_videos", ctx, lambda eng: eng.list_videos(limit=limit))
 
 
 @mcp.tool()
 def youtube_search(query: str, limit: int = 10, language: str = "", ctx: Context | None = None) -> str:
     """Search YouTube videos by keyword query (useful for niche research and organic engagement)."""
-    try:
-        eng, bm = _auth_and_engine("youtube_search", ctx)
-        return _format_ok(eng.search_videos(query=query, limit=limit, language=language or None), bm)
-    except Exception as exc:
-        return _format_err(exc)
+    return _run_tool("youtube_search", ctx, lambda eng: eng.search_videos(query=query, limit=limit, language=language or None))
 
 
 @mcp.tool()
 def youtube_list_comments(video_id: str = "", limit: int = 20, ctx: Context | None = None) -> str:
     """List recent comments across the entire channel (if video_id is empty) or on a specific video_id."""
-    try:
-        eng, bm = _auth_and_engine("youtube_list_comments", ctx)
-        return _format_ok(eng.list_comments(video_id=video_id or None, limit=limit), bm)
-    except Exception as exc:
-        return _format_err(exc)
+    return _run_tool("youtube_list_comments", ctx, lambda eng: eng.list_comments(video_id=video_id or None, limit=limit))
 
 
 # ----------------------------------------------------------------------
@@ -268,9 +286,10 @@ def youtube_upload_video(
     ctx: Context | None = None,
 ) -> str:
     """Upload a video or Short to YouTube from a local file_path OR remote public URL, with optional auto-comment and Telegram cross-post."""
-    try:
-        eng, bm = _auth_and_engine("youtube_upload_video", ctx)
-        res = eng.upload_video(
+    return _run_tool(
+        "youtube_upload_video",
+        ctx,
+        lambda eng: eng.upload_video(
             title=title,
             description=description,
             file_path=file_path,
@@ -286,10 +305,8 @@ def youtube_upload_video(
             tg_caption=tg_caption,
             thumbnail_path=thumbnail_path,
             strip_urls=strip_urls,
-        )
-        return _format_ok(res, bm)
-    except Exception as exc:
-        return _format_err(exc)
+        ),
+    )
 
 
 @mcp.tool()
@@ -302,40 +319,29 @@ def youtube_update_video(
     ctx: Context | None = None,
 ) -> str:
     """Update title, description, tags, or privacy status (public/unlisted/private) of an existing YouTube video."""
-    try:
-        eng, bm = _auth_and_engine("youtube_update_video", ctx)
-        return _format_ok(
-            eng.update_video(
-                video_id=video_id,
-                title=title,
-                description=description,
-                tags=tags,
-                privacy_status=privacy_status,
-            ),
-            bm,
-        )
-    except Exception as exc:
-        return _format_err(exc)
+    return _run_tool(
+        "youtube_update_video",
+        ctx,
+        lambda eng: eng.update_video(
+            video_id=video_id,
+            title=title,
+            description=description,
+            tags=tags,
+            privacy_status=privacy_status,
+        ),
+    )
 
 
 @mcp.tool()
 def youtube_delete_video(video_id: str, ctx: Context | None = None) -> str:
     """Permanently delete a video from the connected YouTube channel by video_id."""
-    try:
-        eng, bm = _auth_and_engine("youtube_delete_video", ctx)
-        return _format_ok(eng.delete_video(video_id=video_id), bm)
-    except Exception as exc:
-        return _format_err(exc)
+    return _run_tool("youtube_delete_video", ctx, lambda eng: eng.delete_video(video_id=video_id))
 
 
 @mcp.tool()
 def youtube_set_thumbnail(video_id: str, image_path: str, ctx: Context | None = None) -> str:
     """Set a custom JPG/PNG thumbnail on an existing YouTube video."""
-    try:
-        eng, bm = _auth_and_engine("youtube_set_thumbnail", ctx)
-        return _format_ok(eng.set_thumbnail(video_id=video_id, image_path=image_path), bm)
-    except Exception as exc:
-        return _format_err(exc)
+    return _run_tool("youtube_set_thumbnail", ctx, lambda eng: eng.set_thumbnail(video_id=video_id, image_path=image_path))
 
 
 # ----------------------------------------------------------------------
@@ -344,31 +350,19 @@ def youtube_set_thumbnail(video_id: str, image_path: str, ctx: Context | None = 
 @mcp.tool()
 def youtube_post_comment(video_id: str, text: str, ctx: Context | None = None) -> str:
     """Post a top-level comment on a YouTube video."""
-    try:
-        eng, bm = _auth_and_engine("youtube_post_comment", ctx)
-        return _format_ok(eng.post_comment(video_id=video_id, text=text), bm)
-    except Exception as exc:
-        return _format_err(exc)
+    return _run_tool("youtube_post_comment", ctx, lambda eng: eng.post_comment(video_id=video_id, text=text))
 
 
 @mcp.tool()
 def youtube_reply_comment(parent_id: str, text: str, ctx: Context | None = None) -> str:
     """Reply to an existing YouTube comment thread by parent_id."""
-    try:
-        eng, bm = _auth_and_engine("youtube_reply_comment", ctx)
-        return _format_ok(eng.reply_comment(parent_id=parent_id, text=text), bm)
-    except Exception as exc:
-        return _format_err(exc)
+    return _run_tool("youtube_reply_comment", ctx, lambda eng: eng.reply_comment(parent_id=parent_id, text=text))
 
 
 @mcp.tool()
 def youtube_like_video(video_id: str, ctx: Context | None = None) -> str:
     """Like a YouTube video by video_id."""
-    try:
-        eng, bm = _auth_and_engine("youtube_like_video", ctx)
-        return _format_ok(eng.like_video(video_id=video_id), bm)
-    except Exception as exc:
-        return _format_err(exc)
+    return _run_tool("youtube_like_video", ctx, lambda eng: eng.like_video(video_id=video_id))
 
 
 # ----------------------------------------------------------------------
@@ -377,11 +371,7 @@ def youtube_like_video(video_id: str, ctx: Context | None = None) -> str:
 @mcp.tool()
 def schedule_queue_list(ctx: Context | None = None) -> str:
     """Show the scheduled publishing queue, enabled status, publish time, and pending item count."""
-    try:
-        eng, bm = _auth_and_engine("schedule_queue_list", ctx)
-        return _format_ok(eng.queue_list(), bm)
-    except Exception as exc:
-        return _format_err(exc)
+    return _run_tool("schedule_queue_list", ctx, lambda eng: eng.queue_list())
 
 
 @mcp.tool()
@@ -401,67 +391,53 @@ def schedule_queue_add(
     ctx: Context | None = None,
 ) -> str:
     """Add a video (local file_path or remote public url) to the daily publishing schedule queue (date format YYYY-MM-DD)."""
-    try:
-        eng, bm = _auth_and_engine("schedule_queue_add", ctx)
-        return _format_ok(
-            eng.queue_add(
-                item_id=item_id,
-                date=date,
-                title=title,
-                description=description,
-                file_path=file_path,
-                url=url,
-                tags=tags,
-                privacy_status=privacy_status,
-                crosspost_tg=crosspost_tg,
-                post_author_comment=post_author_comment,
-                author_comment=author_comment,
-                thumbnail_path=thumbnail_path,
-            ),
-            bm,
-        )
-    except Exception as exc:
-        return _format_err(exc)
+    return _run_tool(
+        "schedule_queue_add",
+        ctx,
+        lambda eng: eng.queue_add(
+            item_id=item_id,
+            date=date,
+            title=title,
+            description=description,
+            file_path=file_path,
+            url=url,
+            tags=tags,
+            privacy_status=privacy_status,
+            crosspost_tg=crosspost_tg,
+            post_author_comment=post_author_comment,
+            author_comment=author_comment,
+            thumbnail_path=thumbnail_path,
+        ),
+    )
 
 
 @mcp.tool()
 def schedule_queue_remove(item_id: str, ctx: Context | None = None) -> str:
     """Remove an item from the publishing schedule queue by item_id."""
-    try:
-        eng, bm = _auth_and_engine("schedule_queue_remove", ctx)
-        return _format_ok(eng.queue_remove(item_id=item_id), bm)
-    except Exception as exc:
-        return _format_err(exc)
+    return _run_tool("schedule_queue_remove", ctx, lambda eng: eng.queue_remove(item_id=item_id))
 
 
 @mcp.tool()
 def schedule_toggle(enabled: bool, ctx: Context | None = None) -> str:
     """Enable (true) or pause (false) automatic scheduled daily publishing."""
-    try:
-        eng, bm = _auth_and_engine("schedule_toggle", ctx)
-        return _format_ok(eng.set_enabled(enabled=enabled), bm)
-    except Exception as exc:
-        return _format_err(exc)
+    return _run_tool("schedule_toggle", ctx, lambda eng: eng.set_enabled(enabled=enabled))
 
 
 @mcp.tool()
 def schedule_run_due(force_id: str = "", ctx: Context | None = None) -> str:
     """Publish the next due pending item for today, or force-publish a specific queue item by force_id."""
-    try:
-        eng, bm = _auth_and_engine("schedule_run_due", ctx)
-        return _format_ok(eng.run_due(force_id=force_id or None), bm)
-    except Exception as exc:
-        return _format_err(exc)
+    return _run_tool(
+        "schedule_run_due",
+        ctx,
+        lambda eng: eng.run_due(force_id=force_id or None),
+        cost_fn=lambda res: None if int(res.get("uploaded", 0)) > 0 else 0,
+    )
 
 
 @mcp.tool()
 def runs_history(limit: int = 15, ctx: Context | None = None) -> str:
     """Return the last N autoposter execution logs (Zapier Run History equivalent)."""
-    try:
-        eng, bm = _auth_and_engine("runs_history", ctx)
-        return _format_ok(eng.get_runs(limit=limit), bm)
-    except Exception as exc:
-        return _format_err(exc)
+    return _run_tool("runs_history", ctx, lambda eng: eng.get_runs(limit=limit))
 
 
 def run_server(transport: str = "stdio", host: str = "0.0.0.0", port: int = 8765, data_dir: str | None = None) -> None:

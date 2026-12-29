@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mcp-youtube-bot"
-version = "1.0.0"
+version = "1.0.1"
 description = "YouTube MCP (@mcp_youtube_bot) — Zero-Zapier YouTube + Telegram Autoposter MCP Server with scheduling, auto-comments, proxy support, and built-in credit/x402/MCPize monetization."
 readme = "README.md"
 requires-python = ">=3.11"

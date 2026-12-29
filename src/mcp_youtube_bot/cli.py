@@ -74,19 +74,26 @@ def main() -> None:
         _print_json(eng.run_due())
         return
     if args.daemon:
-        eng = AutoposterEngine(settings)
         print(f"[DAEMON] mcp-youtube-bot scheduler started (data_dir={settings.data_dir})", flush=True)
         while True:
-            try:
-                sched = eng.load_schedule()
-                if sched.get("enabled", True):
-                    pub_hm = sched.get("publish_time") or sched.get("publish_time_msk", "11:00")
-                    if datetime.now(settings.tz).strftime("%H:%M") >= pub_hm:
-                        res = eng.run_due()
-                        if res.get("uploaded", 0) > 0:
-                            _print_json(res)
-            except Exception as exc:
-                print(f"[DAEMON_ERR] {exc}", flush=True)
+            targets: list[tuple[str, AutoposterEngine]] = [("root", AutoposterEngine(settings))]
+            tenants_root = settings.data_dir / "tenants"
+            if tenants_root.exists():
+                for t_dir in sorted(tenants_root.iterdir()):
+                    if t_dir.is_dir() and (t_dir / "schedule.json").exists():
+                        targets.append((t_dir.name, AutoposterEngine(settings, tenant_id=t_dir.name)))
+            now_hm = datetime.now(settings.tz).strftime("%H:%M")
+            for label, eng in targets:
+                try:
+                    sched = eng.load_schedule()
+                    if sched.get("enabled", True):
+                        pub_hm = sched.get("publish_time") or sched.get("publish_time_msk", "11:00")
+                        if now_hm >= pub_hm:
+                            res = eng.run_due()
+                            if res.get("uploaded", 0) > 0:
+                                _print_json({"tenant": label, **res})
+                except Exception as exc:
+                    print(f"[DAEMON_ERR:{label}] {exc}", flush=True)
             time.sleep(60)
 
     store = BillingStore(settings)

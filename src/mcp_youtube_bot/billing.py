@@ -4,8 +4,11 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
 import secrets
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -109,7 +112,13 @@ def verify_and_settle_x402(
 
     fac_base = settings.x402_facilitator_url.rstrip("/")
     if not fac_base:
-        return {"verified": True, "mode": "unverified_gateway_or_local", "payer": payment_payload.get("payer", "agent")}
+        if os.getenv("MCP_YOUTUBE_X402_ALLOW_UNVERIFIED", "").strip() == "1":
+            return {"verified": True, "mode": "unverified_dev", "payer": payment_payload.get("payer", "agent")}
+        raise BillingError(
+            "x402 payment verification is unavailable: set MCP_YOUTUBE_X402_FACILITATOR_URL (or MCP_YOUTUBE_X402_ALLOW_UNVERIFIED=1 for local dev).",
+            code="X402_FACILITATOR_NOT_CONFIGURED",
+            payment_details=requirements,
+        )
 
     headers = {"Content-Type": "application/json"}
     if settings.x402_facilitator_token:
@@ -169,8 +178,20 @@ class BillingStore:
         conn.row_factory = sqlite3.Row
         return conn
 
+    @contextmanager
+    def _db(self) -> Iterator[sqlite3.Connection]:
+        conn = self._connect()
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
     def _init_db(self) -> None:
-        with self._connect() as conn:
+        with self._db() as conn:
             conn.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS api_keys (
@@ -232,7 +253,7 @@ class BillingStore:
         prefix = raw_key[:16]
         kh = _hash_key(raw_key)
         created = _utc_now()
-        with self._connect() as conn:
+        with self._db() as conn:
             conn.execute(
                 """
                 INSERT INTO api_keys (key_hash, key_prefix, owner, telegram_user_id, plan, credits, total_spent, active, created_at)
@@ -251,7 +272,7 @@ class BillingStore:
         }
 
     def get_key_by_telegram_user(self, telegram_user_id: str | int) -> dict[str, Any] | None:
-        with self._connect() as conn:
+        with self._db() as conn:
             row = conn.execute(
                 """
                 SELECT key_prefix, owner, telegram_user_id, plan, credits, total_spent, active, created_at
@@ -263,7 +284,7 @@ class BillingStore:
 
     def topup_credits(self, key_or_prefix: str, amount: int) -> dict[str, Any]:
         target = key_or_prefix.strip()
-        with self._connect() as conn:
+        with self._db() as conn:
             row = conn.execute(
                 "SELECT * FROM api_keys WHERE key_prefix = ? OR key_hash = ?",
                 (target, _hash_key(target)),
@@ -311,10 +332,10 @@ class BillingStore:
         key_prefix: str = "",
     ) -> None:
         now = _utc_now()
-        with self._connect() as conn:
+        with self._db() as conn:
             conn.execute(
                 """
-                INSERT OR REPLACE INTO payment_orders
+                INSERT OR IGNORE INTO payment_orders
                 (order_id, telegram_user_id, provider, provider_payment_id, pack_id, credits, amount_str, status, key_prefix, created_at, paid_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
@@ -333,30 +354,34 @@ class BillingStore:
                 ),
             )
 
-    def mark_order_paid(self, order_id: str, key_prefix: str, provider_payment_id: str = "") -> bool:
-        """Idempotently mark an order paid. Returns True only on first transition to paid."""
-        with self._connect() as conn:
-            row = conn.execute("SELECT status FROM payment_orders WHERE order_id = ?", (order_id,)).fetchone()
-            if not row or row["status"] == "paid":
-                return False
-            conn.execute(
+    def mark_order_paid(self, order_id: str, key_prefix: str = "", provider_payment_id: str = "") -> bool:
+        """Atomically transition an order to paid. Returns True ONLY on the first transition."""
+        with self._db() as conn:
+            cur = conn.execute(
                 """
                 UPDATE payment_orders
-                SET status = 'paid', key_prefix = ?, provider_payment_id = COALESCE(NULLIF(?, ''), provider_payment_id), paid_at = ?
-                WHERE order_id = ?
+                SET status = 'paid',
+                    key_prefix = COALESCE(NULLIF(?, ''), key_prefix),
+                    provider_payment_id = COALESCE(NULLIF(?, ''), provider_payment_id),
+                    paid_at = ?
+                WHERE order_id = ? AND status != 'paid'
                 """,
                 (key_prefix, provider_payment_id, _utc_now(), order_id),
             )
-            return True
+            return cur.rowcount == 1
+
+    def set_order_key_prefix(self, order_id: str, key_prefix: str) -> None:
+        with self._db() as conn:
+            conn.execute("UPDATE payment_orders SET key_prefix = ? WHERE order_id = ?", (key_prefix, order_id))
 
     def get_order(self, order_id: str) -> dict[str, Any] | None:
-        with self._connect() as conn:
+        with self._db() as conn:
             row = conn.execute("SELECT * FROM payment_orders WHERE order_id = ?", (order_id,)).fetchone()
         return dict(row) if row else None
 
     def set_key_active(self, key_or_prefix: str, active: bool) -> dict[str, Any]:
         target = key_or_prefix.strip()
-        with self._connect() as conn:
+        with self._db() as conn:
             row = conn.execute(
                 "SELECT * FROM api_keys WHERE key_prefix = ? OR key_hash = ?",
                 (target, _hash_key(target)),
@@ -370,14 +395,14 @@ class BillingStore:
         return {"key_prefix": row["key_prefix"], "owner": row["owner"], "active": active}
 
     def list_keys(self) -> list[dict[str, Any]]:
-        with self._connect() as conn:
+        with self._db() as conn:
             rows = conn.execute(
                 "SELECT key_prefix, owner, telegram_user_id, plan, credits, total_spent, active, created_at FROM api_keys ORDER BY created_at DESC"
             ).fetchall()
         return [dict(r) for r in rows]
 
     def get_key_info(self, raw_key: str) -> dict[str, Any] | None:
-        with self._connect() as conn:
+        with self._db() as conn:
             row = conn.execute(
                 "SELECT key_prefix, owner, telegram_user_id, plan, credits, total_spent, active, created_at FROM api_keys WHERE key_hash = ?",
                 (_hash_key(raw_key.strip()),),
@@ -385,7 +410,7 @@ class BillingStore:
         return dict(row) if row else None
 
     def usage_summary(self, limit: int = 25) -> dict[str, Any]:
-        with self._connect() as conn:
+        with self._db() as conn:
             totals = conn.execute(
                 "SELECT COUNT(*) AS total_calls, COALESCE(SUM(cost), 0) AS total_credits FROM usage_log"
             ).fetchone()
@@ -405,8 +430,8 @@ class BillingStore:
             "recent": [dict(r) for r in recent],
         }
 
-    # --- Runtime Authorization & Metering ---
-    def authorize_and_charge(
+    # --- Runtime Authorization & Deferred Metering (charge ONLY on success) ---
+    def authorize_call(
         self,
         tool_name: str,
         api_key: str = "",
@@ -414,11 +439,12 @@ class BillingStore:
         mcpize_plan_id: str = "",
         x402_payment_header: str = "",
     ) -> dict[str, Any]:
+        """Validate caller auth & balance/quota WITHOUT deducting credits yet."""
         mode = self.settings.billing_mode
         cost = TOOL_CREDIT_COSTS.get(tool_name, 1)
 
         if mode == "byok":
-            return {"mode": "byok", "charged_credits": 0, "tenant_id": None}
+            return {"mode": "byok", "tool_name": tool_name, "cost": 0, "tenant_id": None}
 
         if mode == "api_key":
             raw = api_key.strip()
@@ -429,58 +455,136 @@ class BillingStore:
                     payment_details={"topup_url": self.settings.topup_url},
                 )
             kh = _hash_key(raw)
-            with self._connect() as conn:
+            with self._db() as conn:
                 row = conn.execute("SELECT * FROM api_keys WHERE key_hash = ?", (kh,)).fetchone()
-                if not row:
-                    raise BillingError("Invalid API key.", code="INVALID_API_KEY")
-                if not int(row["active"]):
-                    raise BillingError("API key is suspended.", code="KEY_SUSPENDED")
+            if not row:
+                raise BillingError("Invalid API key.", code="INVALID_API_KEY")
+            if not int(row["active"]):
+                raise BillingError("API key is suspended.", code="KEY_SUSPENDED")
 
-                plan = str(row["plan"]).lower()
-                credits_left = int(row["credits"])
-                if plan != "unlimited" and credits_left < cost:
-                    hint = f" Top up at {self.settings.topup_url}" if self.settings.topup_url else ""
-                    raise BillingError(
-                        f"Insufficient credits for `{tool_name}` (need {cost}, balance {credits_left}).{hint}",
-                        code="INSUFFICIENT_CREDITS",
-                        payment_details={
-                            "required_credits": cost,
-                            "balance_credits": credits_left,
-                            "topup_url": self.settings.topup_url,
-                        },
-                    )
-                if plan != "unlimited" and cost > 0:
-                    credits_left -= cost
-                    conn.execute(
-                        "UPDATE api_keys SET credits = ?, total_spent = total_spent + ? WHERE key_hash = ?",
-                        (credits_left, cost, kh),
-                    )
-                conn.execute(
-                    "INSERT INTO usage_log (ts, key_prefix, owner, tool, cost, status, meta) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    (_utc_now(), row["key_prefix"], row["owner"], tool_name, cost, "charged", json.dumps({"plan": plan})),
+            plan = str(row["plan"]).lower()
+            credits_left = int(row["credits"])
+            if plan != "unlimited" and credits_left < cost:
+                hint = f" Top up at {self.settings.topup_url}" if self.settings.topup_url else ""
+                raise BillingError(
+                    f"Insufficient credits for `{tool_name}` (need {cost}, balance {credits_left}).{hint}",
+                    code="INSUFFICIENT_CREDITS",
+                    payment_details={
+                        "required_credits": cost,
+                        "balance_credits": credits_left,
+                        "topup_url": self.settings.topup_url,
+                    },
                 )
             return {
                 "mode": "api_key",
+                "tool_name": tool_name,
+                "cost": cost,
+                "key_hash": kh,
+                "key_prefix": row["key_prefix"],
                 "owner": row["owner"],
                 "plan": plan,
-                "charged_credits": 0 if plan == "unlimited" else cost,
-                "credits_remaining": credits_left,
+                "credits_before": credits_left,
                 "tenant_id": row["key_prefix"],
             }
 
         if mode == "mcpize":
             uid = mcpize_user_id.strip() or "anonymous"
             plan = (mcpize_plan_id.strip() or "free").lower()
-            with self._connect() as conn:
+            with self._db() as conn:
+                row = conn.execute("SELECT calls_used FROM mcpize_usage WHERE user_id = ?", (uid,)).fetchone()
+            used = int(row["calls_used"]) if row else 0
+            if plan == "free" and cost > 0 and used >= self.settings.free_calls_limit:
+                raise BillingError(
+                    f"Free plan limit reached ({used}/{self.settings.free_calls_limit} calls). Upgrade to Pro on MCPize.",
+                    code="PLAN_LIMIT_REACHED",
+                    payment_details={"plan": plan, "used": used, "limit": self.settings.free_calls_limit},
+                )
+            return {
+                "mode": "mcpize",
+                "tool_name": tool_name,
+                "cost": cost,
+                "user_id": uid,
+                "plan": plan,
+                "calls_used_before": used,
+                "tenant_id": f"mcpize_{uid}",
+            }
+
+        if mode == "x402":
+            if cost == 0:
+                return {"mode": "x402", "tool_name": tool_name, "cost": 0, "charged_usdc": 0.0, "tenant_id": None}
+            price = self.settings.x402_price_usdc_upload if tool_name in UPLOAD_TOOLS else self.settings.x402_price_usdc_action
+            reqs = build_x402_requirements(self.settings, tool_name, price)
+            if not x402_payment_header.strip():
+                raise BillingError(
+                    f"HTTP 402 Payment Required: pay {price:.4f} USDC on {self.settings.x402_network} to {self.settings.x402_wallet or '<configure MCP_YOUTUBE_X402_WALLET>'}",
+                    code="HTTP_402_PAYMENT_REQUIRED",
+                    payment_details={
+                        **reqs,
+                        "payment_required_header": encode_x402_header(reqs),
+                        "currency": "USDC",
+                        "price_usdc": f"{price:.4f}",
+                    },
+                )
+            return {
+                "mode": "x402",
+                "tool_name": tool_name,
+                "cost": cost,
+                "price_usdc": price,
+                "requirements": reqs,
+                "payment_header": x402_payment_header,
+                "tenant_id": None,
+            }
+
+        return {"mode": mode, "tool_name": tool_name, "cost": 0, "tenant_id": None}
+
+    def commit_charge(self, auth_ctx: dict[str, Any], actual_cost: int | None = None) -> dict[str, Any]:
+        """Deduct credits / settle x402 / increment MCPize counter AFTER tool succeeds."""
+        mode = auth_ctx["mode"]
+        tool_name = auth_ctx["tool_name"]
+        cost = int(auth_ctx["cost"] if actual_cost is None else actual_cost)
+
+        if mode == "byok":
+            return {"mode": "byok", "charged_credits": 0, "tenant_id": None}
+
+        if mode == "api_key":
+            kh = auth_ctx["key_hash"]
+            plan = auth_ctx["plan"]
+            charged = 0 if plan == "unlimited" else cost
+            with self._db() as conn:
+                if charged > 0:
+                    cur = conn.execute(
+                        "UPDATE api_keys SET credits = credits - ?, total_spent = total_spent + ? WHERE key_hash = ? AND credits >= ?",
+                        (charged, charged, kh, charged),
+                    )
+                    if cur.rowcount != 1:
+                        raise BillingError(
+                            f"Insufficient credits for `{tool_name}` during commit.",
+                            code="INSUFFICIENT_CREDITS",
+                            payment_details={"required_credits": charged, "topup_url": self.settings.topup_url},
+                        )
+                row = conn.execute("SELECT credits FROM api_keys WHERE key_hash = ?", (kh,)).fetchone()
+                credits_left = int(row["credits"]) if row else 0
+                conn.execute(
+                    "INSERT INTO usage_log (ts, key_prefix, owner, tool, cost, status, meta) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (_utc_now(), auth_ctx["key_prefix"], auth_ctx["owner"], tool_name, charged, "charged" if charged > 0 else "free", json.dumps({"plan": plan})),
+                )
+            return {
+                "mode": "api_key",
+                "owner": auth_ctx["owner"],
+                "plan": plan,
+                "charged_credits": charged,
+                "credits_remaining": credits_left,
+                "tenant_id": auth_ctx["tenant_id"],
+            }
+
+        if mode == "mcpize":
+            uid = auth_ctx["user_id"]
+            plan = auth_ctx["plan"]
+            inc = 1 if cost > 0 else 0
+            with self._db() as conn:
                 row = conn.execute("SELECT calls_used FROM mcpize_usage WHERE user_id = ?", (uid,)).fetchone()
                 used = int(row["calls_used"]) if row else 0
-                if plan == "free" and cost > 0 and used >= self.settings.free_calls_limit:
-                    raise BillingError(
-                        f"Free plan limit reached ({used}/{self.settings.free_calls_limit} calls). Upgrade to Pro on MCPize.",
-                        code="PLAN_LIMIT_REACHED",
-                        payment_details={"plan": plan, "used": used, "limit": self.settings.free_calls_limit},
-                    )
-                new_used = used + (1 if cost > 0 else 0)
+                new_used = used + inc
                 conn.execute(
                     """
                     INSERT INTO mcpize_usage (user_id, plan_id, calls_used, updated_at)
@@ -498,27 +602,15 @@ class BillingStore:
                 "user_id": uid,
                 "plan": plan,
                 "calls_used": new_used,
-                "tenant_id": f"mcpize_{uid}",
+                "tenant_id": auth_ctx["tenant_id"],
             }
 
         if mode == "x402":
             if cost == 0:
                 return {"mode": "x402", "charged_usdc": 0.0, "tenant_id": None}
-            price = self.settings.x402_price_usdc_upload if tool_name in UPLOAD_TOOLS else self.settings.x402_price_usdc_action
-            reqs = build_x402_requirements(self.settings, tool_name, price)
-            if not x402_payment_header.strip():
-                raise BillingError(
-                    f"HTTP 402 Payment Required: pay {price:.4f} USDC on {self.settings.x402_network} to {self.settings.x402_wallet or '<configure MCP_YOUTUBE_X402_WALLET>'}",
-                    code="HTTP_402_PAYMENT_REQUIRED",
-                    payment_details={
-                        **reqs,
-                        "payment_required_header": encode_x402_header(reqs),
-                        "currency": "USDC",
-                        "price_usdc": f"{price:.4f}",
-                    },
-                )
-            ver = verify_and_settle_x402(self.settings, x402_payment_header, reqs)
-            with self._connect() as conn:
+            price = float(auth_ctx["price_usdc"])
+            ver = verify_and_settle_x402(self.settings, auth_ctx["payment_header"], auth_ctx["requirements"])
+            with self._db() as conn:
                 conn.execute(
                     "INSERT INTO usage_log (ts, key_prefix, owner, tool, cost, status, meta) VALUES (?, ?, ?, ?, ?, ?, ?)",
                     (
@@ -541,3 +633,21 @@ class BillingStore:
             }
 
         return {"mode": mode, "charged_credits": 0, "tenant_id": None}
+
+    def authorize_and_charge(
+        self,
+        tool_name: str,
+        api_key: str = "",
+        mcpize_user_id: str = "",
+        mcpize_plan_id: str = "",
+        x402_payment_header: str = "",
+    ) -> dict[str, Any]:
+        """Authorize and immediately charge (kept for direct/unit callers)."""
+        auth_ctx = self.authorize_call(
+            tool_name=tool_name,
+            api_key=api_key,
+            mcpize_user_id=mcpize_user_id,
+            mcpize_plan_id=mcpize_plan_id,
+            x402_payment_header=x402_payment_header,
+        )
+        return self.commit_charge(auth_ctx)
