@@ -209,22 +209,23 @@ class TokenBillingBot:
         if lang == "ru":
             text = (
                 "🎬 <b>YouTube MCP (@mcp_youtube_bot)</b>\n\n"
-                "Автопостер YouTube + Telegram (замена Zapier) для <b>Claude, Cursor, Antigravity</b> и ИИ-агентов:\n"
-                "• Загрузка YouTube Shorts / видео — <b>5 токенов</b>\n"
-                "• Очередь расписания, авто-комменты, кросспост в TG — <b>1–2 токена</b>\n"
-                "• Аналитика канала, поиск, лайки, ответы — <b>1–2 токена</b>\n\n"
-                "⚡ Пакеты: 100 (~20 Shorts) • 500 (~100 Shorts) • 2 000 (~400 Shorts).\n"
-                "API-ключ и конфиг выдаются автоматически сразу после оплаты:"
+                "23 MCP-инструмента для <b>Claude, Cursor, Antigravity</b> и ИИ-агентов:\n"
+                "⚡ <b>Работают СРАЗУ без настройки YouTube OAuth (1 токен):</b>\n"
+                "• Транскрипты/субтитры любых видео и Shorts\n"
+                "• SEO-аудит видео, теги, превью HD, лента конкурентов, поиск\n"
+                "📺 <b>Автопостинг YouTube + Telegram (с OAuth):</b>\n"
+                "• Загрузка Shorts/видео — <b>5 токенов</b>, расписание и комменты — <b>1–2 токена</b>\n\n"
+                "🎁 Пакеты: 100 • 500 • 2 000 токенов. Ключ и конфиг выдаются мгновенно:"
             )
         else:
             text = (
                 "🎬 <b>YouTube MCP (@mcp_youtube_bot)</b>\n\n"
-                "Zero-Zapier YouTube + Telegram Autoposter (18 MCP tools) for <b>Claude, Cursor, Antigravity</b>:\n"
-                "• Upload YouTube Shorts / videos — <b>5 tokens</b>\n"
-                "• Daily queue, auto author-comments, TG cross-post — <b>1–2 tokens</b>\n"
-                "• Channel analytics, search, likes, replies — <b>1–2 tokens</b>\n\n"
-                "⚡ Packs: 100 (~20 Shorts) • 500 (~100 Shorts) • 2,000 (~400 Shorts).\n"
-                "Instant API key & MCP JSON config right after payment:"
+                "23 MCP tools for <b>Claude, Cursor, Antigravity</b> & AI agents:\n"
+                "⚡ <b>Instant Zero-OAuth tools (work right away, 1 token each):</b>\n"
+                "• Full video/Shorts transcripts, SEO & tag audit, HD thumbnails, competitor channel feeds, public search\n"
+                "📺 <b>Zero-Zapier Autoposter (with OAuth):</b>\n"
+                "• Upload Shorts/videos — <b>5 tokens</b>, daily queue & auto-comments — <b>1–2 tokens</b>\n\n"
+                "🎁 Packs: 100 • 500 • 2,000 tokens. Instant API key & MCP config:"
             )
         self._tg(
             "sendMessage",
@@ -356,14 +357,16 @@ class TokenBillingBot:
                 f"🎁 <b>Выдано {FREE_TRIAL_CREDITS} бесплатных токенов для теста!</b>\n\n"
                 f"🔑 Ваш API-ключ (сохраните его):\n<code>{res['api_key']}</code>\n\n"
                 f"🔌 Конфиг для Claude / Cursor / Antigravity:\n<pre>{self._mcp_snippet(res['api_key'])}</pre>\n"
-                "📺 Нажмите «Подключить YouTube» в меню, чтобы привязать свой канал."
+                "⚡ 5 инструментов (транскрипты, анализ видео, превью, лента каналов, поиск) <b>работают сразу без настройки YouTube!</b>\n"
+                "📺 Для автопостинга нажмите «Подключить YouTube»."
             )
         else:
             text = (
                 f"🎁 <b>{FREE_TRIAL_CREDITS} free trial tokens activated!</b>\n\n"
                 f"🔑 Your API key (save it):\n<code>{res['api_key']}</code>\n\n"
                 f"🔌 MCP Config (Claude / Cursor / Antigravity):\n<pre>{self._mcp_snippet(res['api_key'])}</pre>\n"
-                "📺 Tap «Connect YouTube» to link your channel."
+                "⚡ 5 Zero-OAuth tools (transcripts, video/SEO audit, thumbnails, channel feeds, search) <b>work immediately!</b>\n"
+                "📺 Tap «Connect YouTube» only when you need video uploads."
             )
         self._tg("sendMessage", {"chat_id": chat_id, "text": text, "parse_mode": "HTML"})
         self._notify_admin(f"🆕 Новый тест @mcp_youtube_bot: {owner} (id={user_id}), выдано {FREE_TRIAL_CREDITS} токенов ({res['key_prefix']}...)")

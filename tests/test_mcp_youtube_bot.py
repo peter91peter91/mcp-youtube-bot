@@ -43,11 +43,16 @@ def _make_settings(tmp_path: Path, mode: str = "byok", **overrides: Any) -> Sett
     )
 
 
-def test_mcp_registers_all_18_tools_and_2_resources() -> None:
+def test_mcp_registers_all_23_tools_and_2_resources() -> None:
     tools = asyncio.run(server.mcp.list_tools())
     names = {t.name for t in tools}
     expected = {
         "billing_status",
+        "youtube_get_transcript",
+        "youtube_analyze_video",
+        "youtube_get_thumbnails",
+        "youtube_channel_feed",
+        "youtube_search_public",
         "youtube_whoami",
         "youtube_list_videos",
         "youtube_search",
@@ -67,7 +72,7 @@ def test_mcp_registers_all_18_tools_and_2_resources() -> None:
         "runs_history",
     }
     assert expected.issubset(names)
-    assert len(tools) == 18
+    assert len(tools) == 23
 
     resources = asyncio.run(server.mcp.list_resources())
     uris = {str(r.uri) for r in resources}
@@ -309,3 +314,143 @@ def test_queue_validation_date_and_privacy(tmp_path: Path) -> None:
         eng.queue_add(item_id="bad_date", date="tomorrow", title="Oops", url="https://example.com/a.mp4")
     with pytest.raises(ValueError):
         eng.queue_add(item_id="bad_priv", date="2027-02-01", title="Oops", url="https://example.com/a.mp4", privacy_status="secret")
+
+
+def test_zero_oauth_public_intel_tools(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from mcp_youtube_bot import public_intel
+
+    assert public_intel.extract_video_id("dQw4w9WgXcQ") == "dQw4w9WgXcQ"
+    assert public_intel.extract_video_id("https://youtu.be/dQw4w9WgXcQ?t=10") == "dQw4w9WgXcQ"
+    assert public_intel.extract_video_id("https://www.youtube.com/shorts/dQw4w9WgXcQ") == "dQw4w9WgXcQ"
+    with pytest.raises(ValueError):
+        public_intel.extract_video_id("not-a-valid-video-id")
+
+    class _FakeResp:
+        def __init__(self, text: str = "", json_data: Any = None, status_code: int = 200, headers: dict[str, str] | None = None):
+            self.text = text
+            self._json = json_data
+            self.status_code = status_code
+            self.headers = headers or {}
+
+        def raise_for_status(self) -> None:
+            if self.status_code >= 400:
+                raise RuntimeError(f"HTTP {self.status_code}")
+
+        def json(self) -> Any:
+            return self._json
+
+    class _FakeSession:
+        def post(self, url: str, **_kwargs: Any) -> _FakeResp:
+            return _FakeResp(
+                json_data={
+                    "videoDetails": {
+                        "title": "Zero-Zapier YouTube MCP Tutorial #Shorts",
+                        "shortDescription": "Build an automated YouTube Shorts MCP server in Python without Zapier. #Shorts #MCP",
+                        "keywords": ["youtube", "mcp", "shorts"],
+                        "lengthSeconds": "45",
+                        "viewCount": "12345",
+                        "channelId": "UC1234567890123456789012",
+                        "author": "Peter Dev",
+                    },
+                    "microformat": {
+                        "playerMicroformatRenderer": {
+                            "publishDate": "2027-01-01",
+                            "category": "Science & Technology",
+                        }
+                    },
+                    "captions": {
+                        "playerCaptionsTracklistRenderer": {
+                            "captionTracks": [
+                                {"languageCode": "en", "baseUrl": "https://www.youtube.com/api/timedtext?v=dQw4w9WgXcQ&lang=en"}
+                            ]
+                        }
+                    },
+                }
+            )
+
+        def get(self, url: str, **_kwargs: Any) -> _FakeResp:
+            if "timedtext" in url:
+                return _FakeResp(
+                    text=json.dumps(
+                        {
+                            "events": [
+                                {"tStartMs": 0, "dDurationMs": 2000, "segs": [{"utf8": "Hello YouTube MCP"}]},
+                                {"tStartMs": 2000, "dDurationMs": 2500, "segs": [{"utf8": "zero OAuth works!"}]},
+                            ]
+                        }
+                    )
+                )
+            if "feeds/videos.xml" in url:
+                xml = """<?xml version="1.0" encoding="UTF-8"?>
+                <feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/" xmlns="http://www.w3.org/2005/Atom">
+                  <title>Peter Dev Channel</title>
+                  <entry>
+                    <yt:videoId>dQw4w9WgXcQ</yt:videoId>
+                    <title>Demo Video</title>
+                    <link rel="alternate" href="https://www.youtube.com/watch?v=dQw4w9WgXcQ"/>
+                    <published>2027-01-01T00:00:00+00:00</published>
+                    <media:group>
+                      <media:description>Demo desc</media:description>
+                      <media:community><media:statistics views="500"/></media:community>
+                    </media:group>
+                  </entry>
+                </feed>"""
+                return _FakeResp(text=xml)
+            if "/results?" in url:
+                data = {
+                    "contents": {
+                        "item": {
+                            "videoRenderer": {
+                                "videoId": "dQw4w9WgXcQ",
+                                "title": {"runs": [{"text": "Top MCP Server"}]},
+                                "ownerText": {"runs": [{"text": "Peter Dev"}]},
+                                "viewCountText": {"simpleText": "10K views"},
+                                "publishedTimeText": {"simpleText": "2 days ago"},
+                                "lengthText": {"simpleText": "0:55"},
+                            }
+                        }
+                    }
+                }
+                return _FakeResp(text=f"<html><script>var ytInitialData = {json.dumps(data)};</script></html>")
+            return _FakeResp(text='"externalId":"UC1234567890123456789012"')
+
+        def head(self, url: str, **_kwargs: Any) -> _FakeResp:
+            ok = "maxresdefault" not in url
+            return _FakeResp(status_code=200 if ok else 404, headers={"content-length": "42000"} if ok else {})
+
+    monkeypatch.setattr(AutoposterEngine, "_requests_session", lambda self: _FakeSession())
+    monkeypatch.setenv("MCP_YOUTUBE_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("MCP_YOUTUBE_BILLING_MODE", "api_key")
+    monkeypatch.setenv("MCP_YOUTUBE_MULTI_TENANT", "1")
+    _, store = server.configure_runtime(str(tmp_path))
+    issued = store.create_key(owner="@zero_oauth_user", plan="trial", credits=15)
+    monkeypatch.setenv("MCP_YOUTUBE_CLIENT_API_KEY", issued["api_key"])
+
+    tr = json.loads(server.youtube_get_transcript("https://youtu.be/dQw4w9WgXcQ", include_timestamps=True))
+    assert tr["ok"] is True
+    assert "Hello YouTube MCP" in tr["text"]
+    assert len(tr["segments"]) == 2
+    assert tr["_billing"]["charged_credits"] == 1
+
+    an = json.loads(server.youtube_analyze_video("dQw4w9WgXcQ"))
+    assert an["ok"] is True
+    assert an["is_short"] is True
+    assert an["views"] == 12345
+    assert an["tags_count"] == 3
+
+    th = json.loads(server.youtube_get_thumbnails("dQw4w9WgXcQ"))
+    assert th["ok"] is True
+    assert th["best_thumbnail_url"].endswith("sddefault.jpg")
+
+    cf = json.loads(server.youtube_channel_feed("@peterdev", limit=5))
+    assert cf["ok"] is True
+    assert cf["count"] == 1
+    assert cf["videos"][0]["video_id"] == "dQw4w9WgXcQ"
+
+    sp = json.loads(server.youtube_search_public("mcp server", limit=5, shorts_only=True))
+    assert sp["ok"] is True
+    assert sp["count"] == 1
+    assert sp["videos"][0]["title"] == "Top MCP Server"
+
+    # 5 calls * 1 token = 5 tokens spent -> 10 remaining
+    assert store.get_key_info(issued["api_key"])["credits"] == 10  # type: ignore[index]

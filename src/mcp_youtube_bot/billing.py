@@ -37,6 +37,12 @@ TOOL_CREDIT_COSTS: dict[str, int] = {
     "youtube_set_thumbnail": 2,
     "youtube_upload_video": 5,
     "schedule_run_due": 5,
+    # Zero-OAuth instant public intelligence tools (no Google Cloud setup needed)
+    "youtube_get_transcript": 1,
+    "youtube_analyze_video": 1,
+    "youtube_get_thumbnails": 1,
+    "youtube_channel_feed": 1,
+    "youtube_search_public": 1,
 }
 
 UPLOAD_TOOLS = {"youtube_upload_video", "schedule_run_due"}

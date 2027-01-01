@@ -1,6 +1,6 @@
 version: 1
 name: mcp-youtube-bot
-description: "YouTube MCP (@mcp_youtube_bot) — Zero-Zapier YouTube + Telegram Autoposter MCP Server (18 tools)"
+description: "YouTube MCP (@mcp_youtube_bot) — Zero-Zapier YouTube Intelligence + Telegram Autoposter MCP Server (23 tools: 5 instant Zero-OAuth + 18 autoposter)"
 runtime: python
 entry: src/mcp_youtube_bot/server.py
 build:

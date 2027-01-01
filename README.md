@@ -4,7 +4,7 @@
 
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/)
 [![MCP SDK v2](https://img.shields.io/badge/MCP-SDK%20v2-8A2BE2.svg)](https://modelcontextprotocol.io/)
-[![Tools: 18](https://img.shields.io/badge/MCP%20Tools-18-brightgreen.svg)](#included-mcp-tools-18-tools--2-resources)
+[![Tools: 23](https://img.shields.io/badge/MCP%20Tools-23-brightgreen.svg)](#included-mcp-tools-23-tools--2-resources)
 [![Telegram Bot: @mcp_youtube_bot](https://img.shields.io/badge/Telegram%20Bot-@mcp__youtube__bot-26A5E4.svg?logo=telegram)](https://t.me/mcp_youtube_bot)
 [![Monetization: Stars + x402 USDC](https://img.shields.io/badge/Monetization-Stars%20%7C%20x402%20USDC%20%7C%20MCPize-gold.svg)](#built-in-monetization-modes-mcp_youtube_billing_mode)
 [![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-peter91peter91-mcp-youtube-bot-f2680f39/badge.svg)](https://www.tensorblock.co/mcp/servers/github-peter91peter91-mcp-youtube-bot-f2680f39)
@@ -24,14 +24,21 @@ Turn any AI agent (**Antigravity, Claude Desktop, Cursor, Windsurf, Claude Code,
 | Auto author-comment after upload | Extra Zap step | **Built-in** |
 | Telegram channel cross-post + alerts | Extra Zap step | **Built-in** |
 | Proxy support (HTTP / SOCKS5) | No | **Built-in (`MCP_YOUTUBE_PROXY`)** |
-| Full YouTube management & engagement | Limited | **18 MCP tools** (upload, update, delete, thumbnail, search, comments, replies, likes) |
+| Full YouTube management & intelligence | Limited | **23 MCP tools** (5 instant Zero-OAuth + 18 upload, queue, comments, analytics) |
 | Built-in Monetization | No | **BYOK + [@mcp_youtube_bot](https://t.me/mcp_youtube_bot) Stars/RUB + MCPize + x402 USDC** |
 
 ---
 
-## Included MCP Tools (18 Tools + 2 Resources)
+## Included MCP Tools (23 Tools + 2 Resources)
 
-### Channel & Analytics
+### Instant Zero-OAuth Intelligence (Work Immediately — No Google Cloud Setup!)
+- `youtube_get_transcript` — fetch full subtitles/transcript (with optional timestamps & language priority) of any public video or Short
+- `youtube_analyze_video` — extract title, views, tags, duration, Shorts check, caption languages, description & actionable SEO audit
+- `youtube_get_thumbnails` — get all thumbnail URLs (`maxresdefault`..`default`) with verified availability & highest-res picker
+- `youtube_channel_feed` — fetch latest videos of any public YouTube channel by `@handle`, URL, or `UC...` ID via Atom RSS (0 quota)
+- `youtube_search_public` — search public YouTube videos or Shorts by keyword without Google OAuth or API quota
+
+### Channel & Analytics (OAuth)
 - `youtube_whoami` — connected channel name, handle, subscribers, videos, total views
 - `youtube_list_videos` — latest videos with views, likes, comments, privacy status
 - `youtube_search` — search YouTube videos by keyword & language

@@ -21,6 +21,7 @@ from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 
+from . import public_intel
 from .config import Settings
 
 SCOPES = [
@@ -745,3 +746,44 @@ class AutoposterEngine:
             "uploaded": sum(1 for r in results if r["status"] == "ok"),
             "results": results,
         }
+
+    # ------------------------------------------------------------------
+    # Zero-OAuth Public Intelligence Tools (no client_secret.json needed)
+    # ------------------------------------------------------------------
+    def get_transcript(
+        self,
+        video_url_or_id: str,
+        languages: list[str] | None = None,
+        include_timestamps: bool = False,
+    ) -> dict[str, Any]:
+        return public_intel.get_transcript(
+            self._requests_session(),
+            video_url_or_id=video_url_or_id,
+            languages=languages,
+            include_timestamps=include_timestamps,
+        )
+
+    def analyze_video(self, video_url_or_id: str) -> dict[str, Any]:
+        return public_intel.analyze_video(self._requests_session(), video_url_or_id=video_url_or_id)
+
+    def get_thumbnails(self, video_url_or_id: str, verify_availability: bool = True) -> dict[str, Any]:
+        return public_intel.get_thumbnails(
+            self._requests_session(),
+            video_url_or_id=video_url_or_id,
+            verify_availability=verify_availability,
+        )
+
+    def get_channel_feed(self, channel_id_or_handle: str, limit: int = 10) -> dict[str, Any]:
+        return public_intel.get_channel_feed(
+            self._requests_session(),
+            channel_id_or_handle=channel_id_or_handle,
+            limit=limit,
+        )
+
+    def search_public(self, query: str, limit: int = 10, shorts_only: bool = False) -> dict[str, Any]:
+        return public_intel.search_public(
+            self._requests_session(),
+            query=query,
+            limit=limit,
+            shorts_only=shorts_only,
+        )

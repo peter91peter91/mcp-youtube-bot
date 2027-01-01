@@ -1,4 +1,4 @@
-"""MCP SDK v2 server exposing 18 YouTube + Telegram Autoposter tools with built-in monetization."""
+"""MCP SDK v2 server exposing 23 YouTube Intelligence + Autoposter & Telegram tools with built-in monetization."""
 from __future__ import annotations
 
 import json
@@ -28,13 +28,14 @@ mcp = MCPServer(
     name="mcp-youtube-bot",
     title="YouTube MCP — Autoposter & Tokens (@mcp_youtube_bot)",
     description=(
-        "Direct YouTube Data API v3 + Telegram MCP server (@mcp_youtube_bot) with daily scheduling, "
-        "local/URL video uploads, auto-comments, proxy support, and built-in credit/MCPize/x402 monetization."
+        "Zero-Zapier YouTube Intelligence & Autoposter MCP server (@mcp_youtube_bot, 23 tools): "
+        "5 instant Zero-OAuth tools (transcripts, video/SEO audit, thumbnails, channel RSS, public search) "
+        "plus 18 OAuth publishing, scheduling, auto-comments & Telegram cross-post tools."
     ),
     instructions=(
-        "YouTube MCP (@mcp_youtube_bot) — Zero-Zapier YouTube + Telegram Autoposter MCP Server. "
-        "Upload Shorts/videos from local files or public URLs, manage daily publishing queues, "
-        "post auto-comments, cross-post to Telegram, and manage YouTube channel analytics & engagement."
+        "YouTube MCP (@mcp_youtube_bot) — 23 tools. Start immediately with Zero-OAuth tools "
+        "(youtube_get_transcript, youtube_analyze_video, youtube_get_thumbnails, youtube_channel_feed, youtube_search_public) "
+        "without Google Cloud setup, or connect OAuth to upload Shorts/videos, manage daily queues, and cross-post to Telegram."
     ),
     version=__version__,
 )
@@ -237,7 +238,74 @@ def billing_status(ctx: Context | None = None) -> str:
 
 
 # ----------------------------------------------------------------------
-# YouTube Read & Analytics Tools
+# Zero-OAuth Instant Public Intelligence Tools (No Google Cloud Setup!)
+# ----------------------------------------------------------------------
+@mcp.tool()
+def youtube_get_transcript(
+    video_url_or_id: str,
+    languages: list[str] | None = None,
+    include_timestamps: bool = False,
+    ctx: Context | None = None,
+) -> str:
+    """Fetch full subtitles/transcript of any public YouTube video or Short without Google OAuth."""
+    return _run_tool(
+        "youtube_get_transcript",
+        ctx,
+        lambda eng: eng.get_transcript(
+            video_url_or_id=video_url_or_id,
+            languages=languages,
+            include_timestamps=include_timestamps,
+        ),
+    )
+
+
+@mcp.tool()
+def youtube_analyze_video(video_url_or_id: str, ctx: Context | None = None) -> str:
+    """Analyze any public YouTube video/Short (title, views, tags, duration, Shorts check, SEO audit) without Google OAuth."""
+    return _run_tool("youtube_analyze_video", ctx, lambda eng: eng.analyze_video(video_url_or_id=video_url_or_id))
+
+
+@mcp.tool()
+def youtube_get_thumbnails(
+    video_url_or_id: str,
+    verify_availability: bool = True,
+    ctx: Context | None = None,
+) -> str:
+    """Get all YouTube thumbnail URLs (maxresdefault..default) and verify highest available resolution without Google OAuth."""
+    return _run_tool(
+        "youtube_get_thumbnails",
+        ctx,
+        lambda eng: eng.get_thumbnails(video_url_or_id=video_url_or_id, verify_availability=verify_availability),
+    )
+
+
+@mcp.tool()
+def youtube_channel_feed(channel_id_or_handle: str, limit: int = 10, ctx: Context | None = None) -> str:
+    """Fetch latest public videos of any YouTube channel by @handle, URL, or UC... ID via Atom RSS without Google OAuth."""
+    return _run_tool(
+        "youtube_channel_feed",
+        ctx,
+        lambda eng: eng.get_channel_feed(channel_id_or_handle=channel_id_or_handle, limit=limit),
+    )
+
+
+@mcp.tool()
+def youtube_search_public(
+    query: str,
+    limit: int = 10,
+    shorts_only: bool = False,
+    ctx: Context | None = None,
+) -> str:
+    """Search public YouTube videos or Shorts by keyword without Google OAuth or YouTube API quota."""
+    return _run_tool(
+        "youtube_search_public",
+        ctx,
+        lambda eng: eng.search_public(query=query, limit=limit, shorts_only=shorts_only),
+    )
+
+
+# ----------------------------------------------------------------------
+# YouTube Read & Analytics Tools (OAuth)
 # ----------------------------------------------------------------------
 @mcp.tool()
 def youtube_whoami(ctx: Context | None = None) -> str:
