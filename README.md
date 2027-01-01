@@ -7,6 +7,8 @@
 [![Tools: 18](https://img.shields.io/badge/MCP%20Tools-18-brightgreen.svg)](#included-mcp-tools-18-tools--2-resources)
 [![Telegram Bot: @mcp_youtube_bot](https://img.shields.io/badge/Telegram%20Bot-@mcp__youtube__bot-26A5E4.svg?logo=telegram)](https://t.me/mcp_youtube_bot)
 [![Monetization: Stars + x402 USDC](https://img.shields.io/badge/Monetization-Stars%20%7C%20x402%20USDC%20%7C%20MCPize-gold.svg)](#built-in-monetization-modes-mcp_youtube_billing_mode)
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-peter91peter91-mcp-youtube-bot-f2680f39/badge.svg)](https://www.tensorblock.co/mcp/servers/github-peter91peter91-mcp-youtube-bot-f2680f39)
+
 
 Turn any AI agent (**Antigravity, Claude Desktop, Cursor, Windsurf, Claude Code, OpenAI Agents**) into an autonomous YouTube & Telegram publishing studio — **with \$0/mo Zapier costs**, permanent auto-refreshing Google OAuth, resumable video uploads from local disk OR public URLs, daily scheduling, auto author-comments, Telegram cross-posting, and instant token packs via **[@mcp_youtube_bot](https://t.me/mcp_youtube_bot)**.
 
