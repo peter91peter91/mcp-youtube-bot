@@ -454,11 +454,31 @@ class BillingStore:
 
         if mode == "api_key":
             raw = api_key.strip()
+            if not raw and x402_payment_header.strip() and self.settings.x402_wallet:
+                # Hybrid mode: accept x402 v2 USDC pay-per-call alongside API-key token packs
+                if cost == 0:
+                    return {"mode": "x402", "tool_name": tool_name, "cost": 0, "charged_usdc": 0.0, "tenant_id": None}
+                price = self.settings.x402_price_usdc_upload if tool_name in UPLOAD_TOOLS else self.settings.x402_price_usdc_action
+                reqs = build_x402_requirements(self.settings, tool_name, price)
+                return {
+                    "mode": "x402",
+                    "tool_name": tool_name,
+                    "cost": cost,
+                    "price_usdc": price,
+                    "requirements": reqs,
+                    "payment_header": x402_payment_header,
+                    "tenant_id": None,
+                }
             if not raw:
+                details: dict[str, Any] = {"topup_url": self.settings.topup_url}
+                if self.settings.x402_wallet and cost > 0:
+                    price = self.settings.x402_price_usdc_upload if tool_name in UPLOAD_TOOLS else self.settings.x402_price_usdc_action
+                    reqs = build_x402_requirements(self.settings, tool_name, price)
+                    details["x402"] = {**reqs, "payment_required_header": encode_x402_header(reqs)}
                 raise BillingError(
-                    "Missing API key. Pass `Authorization: Bearer <key>` / `X-API-Key` header or set MCP_YOUTUBE_CLIENT_API_KEY.",
+                    "Missing API key or x402 PAYMENT-SIGNATURE header. Get 15 free tokens via @mcp_youtube_bot or pay per call in USDC (Base) via x402.",
                     code="API_KEY_REQUIRED",
-                    payment_details={"topup_url": self.settings.topup_url},
+                    payment_details=details,
                 )
             kh = _hash_key(raw)
             with self._db() as conn:
