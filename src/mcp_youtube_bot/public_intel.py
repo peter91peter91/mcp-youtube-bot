@@ -98,7 +98,7 @@ def _fetch_watch_html(sess: requests.Session, video_id: str, hl: str = "en") -> 
         headers={
             "User-Agent": USER_AGENT_WEB,
             "Accept-Language": f"{hl},en;q=0.9",
-            "Cookie": "CONSENT=YES+cb.20260101-00-p0.en+FX+000",
+            "Cookie": "SOCS=CAESEwgDEgk2ODE3NDU3MjQaAmVuIAEaBgiA_LyaBg; CONSENT=YES+cb.20260101-00-p0.en+FX+000",
         },
         timeout=20,
     )
@@ -438,11 +438,30 @@ def _resolve_channel_id(sess: requests.Session, channel_id_or_handle: str) -> st
     else:
         url = f"https://www.youtube.com/@{raw}"
 
+    # 1. Primary: YouTube Innertube resolve_url (works globally including EU/NL without GDPR consent pages)
+    try:
+        r_api = sess.post(
+            "https://www.youtube.com/youtubei/v1/navigation/resolve_url?prettyPrint=false",
+            json={
+                "context": {"client": {"clientName": "WEB", "clientVersion": "2.20260101.00.00", "hl": "en", "gl": "US"}},
+                "url": url,
+            },
+            headers={"User-Agent": USER_AGENT_WEB, "Content-Type": "application/json"},
+            timeout=15,
+        )
+        if r_api.status_code == 200:
+            bid = ((r_api.json().get("endpoint") or {}).get("browseEndpoint") or {}).get("browseId", "")
+            if CHANNEL_ID_RE.match(str(bid)):
+                return str(bid)
+    except Exception:
+        pass
+
+    # 2. Fallback: direct channel HTML with EU SOCS consent cookie
     resp = sess.get(
         url,
         headers={
             "User-Agent": USER_AGENT_WEB,
-            "Cookie": "CONSENT=YES+cb.20260101-00-p0.en+FX+000",
+            "Cookie": "SOCS=CAESEwgDEgk2ODE3NDU3MjQaAmVuIAEaBgiA_LyaBg; CONSENT=YES+cb.20260101-00-p0.en+FX+000",
         },
         timeout=20,
     )
@@ -575,7 +594,7 @@ def search_public(
         headers={
             "User-Agent": USER_AGENT_WEB,
             "Accept-Language": "en-US,en;q=0.9",
-            "Cookie": "CONSENT=YES+cb.20260101-00-p0.en+FX+000",
+            "Cookie": "SOCS=CAESEwgDEgk2ODE3NDU3MjQaAmVuIAEaBgiA_LyaBg; CONSENT=YES+cb.20260101-00-p0.en+FX+000",
         },
         timeout=20,
     )
