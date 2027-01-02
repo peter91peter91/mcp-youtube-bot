@@ -146,15 +146,18 @@ class TokenBillingBot:
         return str(resp.json().get("status")) == "succeeded"
 
     def _mcp_snippet(self, api_key_placeholder: str) -> str:
-        cfg = {
-            "mcpServers": {
-                "mcp-youtube-bot": {
-                    "serverUrl": self.settings.mcp_public_url,
-                    "headers": {"Authorization": f"Bearer {api_key_placeholder}"},
-                }
+        servers: dict[str, Any] = {
+            "mcp-youtube-bot": {
+                "serverUrl": self.settings.mcp_public_url,
+                "headers": {"Authorization": f"Bearer {api_key_placeholder}"},
             }
         }
-        return json.dumps(cfg, indent=2)
+        if self.settings.mcp_ecom_public_url:
+            servers["mcp-ru-ecom-intel"] = {
+                "serverUrl": self.settings.mcp_ecom_public_url,
+                "headers": {"Authorization": f"Bearer {api_key_placeholder}"},
+            }
+        return json.dumps({"mcpServers": servers}, indent=2)
 
     def _main_keyboard(self, user_id: int, lang: str) -> dict[str, Any]:
         has_key = self.store.get_key_by_telegram_user(user_id) is not None
@@ -208,24 +211,27 @@ class TokenBillingBot:
     def _send_welcome(self, chat_id: int, user_id: int, lang: str) -> None:
         if lang == "ru":
             text = (
-                "🎬 <b>YouTube MCP (@mcp_youtube_bot)</b>\n\n"
-                "23 MCP-инструмента для <b>Claude, Cursor, Antigravity</b> и ИИ-агентов:\n"
-                "⚡ <b>Работают СРАЗУ без настройки YouTube OAuth (1 токен):</b>\n"
-                "• Транскрипты/субтитры любых видео и Shorts\n"
-                "• SEO-аудит видео, теги, превью HD, лента конкурентов, поиск\n"
-                "📺 <b>Автопостинг YouTube + Telegram (с OAuth):</b>\n"
-                "• Загрузка Shorts/видео — <b>5 токенов</b>, расписание и комменты — <b>1–2 токена</b>\n\n"
-                "🎁 Пакеты: 100 • 500 • 2 000 токенов. Ключ и конфиг выдаются мгновенно:"
+                "🎬 <b>MCP Suite (@mcp_youtube_bot) — 33 инструмента в 1 ключе</b>\n\n"
+                "Единый баланс токенов для <b>Claude, Cursor, Antigravity</b> сразу на <b>два MCP-сервера</b>:\n"
+                "⚡ <b>YouTube MCP (23 инструмента, 5 работают сразу без OAuth):</b>\n"
+                "• Транскрипты, SEO-аудит, HD-превью, RSS каналов, поиск — <b>1 токен</b>\n"
+                "• Загрузка Shorts/видео, расписание, кросспост в TG — <b>1–5 токенов</b>\n"
+                "🛒 <b>RU E-Com &amp; ФНС MCP (10 инструментов, 100% без API-ключей):</b>\n"
+                "• Карточка WB + история цен + отзывы + проверка ИНН в ФНС ЕГРЮЛ\n"
+                "• Юнит-экономика WB/Ozon, курсы ЦБ РФ, аудит YML и сайтов — <b>1–3 токена</b>\n\n"
+                "🎁 Пакеты: 100 • 500 • 2 000 токенов (Stars / СБП / x402 USDC):"
             )
         else:
             text = (
-                "🎬 <b>YouTube MCP (@mcp_youtube_bot)</b>\n\n"
-                "23 MCP tools for <b>Claude, Cursor, Antigravity</b> & AI agents:\n"
-                "⚡ <b>Instant Zero-OAuth tools (work right away, 1 token each):</b>\n"
-                "• Full video/Shorts transcripts, SEO & tag audit, HD thumbnails, competitor channel feeds, public search\n"
-                "📺 <b>Zero-Zapier Autoposter (with OAuth):</b>\n"
-                "• Upload Shorts/videos — <b>5 tokens</b>, daily queue & auto-comments — <b>1–2 tokens</b>\n\n"
-                "🎁 Packs: 100 • 500 • 2,000 tokens. Instant API key & MCP config:"
+                "🎬 <b>MCP Suite (@mcp_youtube_bot) — 33 Tools on 1 API Key</b>\n\n"
+                "One shared token balance for <b>Claude, Cursor, Antigravity</b> across <b>two MCP servers</b>:\n"
+                "⚡ <b>YouTube MCP (23 tools — 5 Zero-OAuth instant):</b>\n"
+                "• Transcripts, SEO &amp; tag audit, HD thumbnails, channel RSS, search — <b>1 token</b>\n"
+                "• Upload Shorts/videos, daily queue, Telegram cross-post — <b>1–5 tokens</b>\n"
+                "🛒 <b>RU E-Com &amp; FNS Intel MCP (10 tools — 100% Zero-OAuth):</b>\n"
+                "• Wildberries dossier, price history, reviews, official FNS EGRUL INN check\n"
+                "• Unit-economics, CBR FX rates, YML feed &amp; checkout audit — <b>1–3 tokens</b>\n\n"
+                "🎁 Packs: 100 • 500 • 2,000 tokens (Stars / RUB / x402 USDC):"
             )
         self._tg(
             "sendMessage",

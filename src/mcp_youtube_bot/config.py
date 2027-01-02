@@ -53,6 +53,7 @@ class Settings:
     yookassa_shop_id: str
     yookassa_secret_key: str
     mcp_public_url: str
+    mcp_ecom_public_url: str
 
     @property
     def tz(self) -> timezone:
@@ -111,4 +112,5 @@ class Settings:
             yookassa_shop_id=os.getenv("YOOKASSA_SHOP_ID", "").strip(),
             yookassa_secret_key=os.getenv("YOOKASSA_SECRET_KEY", "").strip(),
             mcp_public_url=_env("MCP_YOUTUBE_PUBLIC_URL", "YTPOST_PUBLIC_URL", "http://127.0.0.1:8765/mcp"),
+            mcp_ecom_public_url=_env("MCP_ECOM_PUBLIC_URL", "YTPOST_ECOM_PUBLIC_URL", ""),
         )

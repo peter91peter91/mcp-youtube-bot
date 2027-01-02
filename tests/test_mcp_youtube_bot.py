@@ -40,6 +40,7 @@ def _make_settings(tmp_path: Path, mode: str = "byok", **overrides: Any) -> Sett
         yookassa_shop_id=str(overrides.get("yookassa_shop_id", "")),
         yookassa_secret_key=str(overrides.get("yookassa_secret_key", "")),
         mcp_public_url="https://mcp.example.com/mcp",
+        mcp_ecom_public_url=str(overrides.get("mcp_ecom_public_url", "https://ecom.example.com/mcp")),
     )
 
 
